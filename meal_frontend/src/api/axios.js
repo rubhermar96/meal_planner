@@ -40,4 +40,16 @@ api.interceptors.response.use(
     }
 );
 
+/**
+ * Devuelve el array de resultados de una respuesta de listado.
+ * La API está paginada ({count, next, previous, results}), pero este helper
+ * también acepta un array plano para no depender de que la paginación siga
+ * activada ni de cómo esté configurada.
+ */
+export const listaDe = (res) => {
+    const datos = res?.data;
+    if (Array.isArray(datos)) return datos;
+    return datos?.results ?? [];
+};
+
 export default api;

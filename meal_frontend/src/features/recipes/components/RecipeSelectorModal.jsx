@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import api from '../../../api/axios';
+import api, { listaDe } from '../../../api/axios';
 import {
     MagnifyingGlassIcon,
     BuildingStorefrontIcon,
@@ -35,7 +35,7 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
     const fetchRecipes = async () => {
         try {
             const res = await api.get('meals/');
-            setRecipes(res.data);
+            setRecipes(listaDe(res));
         } catch (error) {
             console.error(error);
         }

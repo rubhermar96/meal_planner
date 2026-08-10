@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import api from '../../../api/axios';
+import { lazy, useCallback, useEffect, useState } from 'react';
+import api, { listaDe } from '../../../api/axios';
 import { useWeeklyCalendar } from '../../../hooks/useWeeklyCalendar';
 import { useAuth } from '../../auth/context/AuthContext';
 
-import { PDFDownloadLink } from '@react-pdf/renderer';
-import { ShoppingListPDF } from '../components/ShoppingListPDF';
+import { BotonPDF } from '../../../components/BotonPDF';
 import { normalizeUnit, UNITS } from '../../../utils/unitConstants';
 import {
     ShoppingCartIcon,
-    ArrowDownTrayIcon,
     CheckIcon,
     SparklesIcon,
     FunnelIcon,
@@ -17,6 +15,9 @@ import {
 } from '@heroicons/react/24/outline';
 
 // Mensaje de error legible a partir de la respuesta de DRF ({"campo": ["..."]})
+// La librería de PDF solo se descarga cuando se pulsa el botón.
+const DescargaCompraPDF = lazy(() => import('../components/DescargaCompraPDF'));
+
 const mensajeDeError = (error, porDefecto) => {
     const datos = error.response?.data;
     if (datos && typeof datos === 'object') {
@@ -50,7 +51,7 @@ export const ShoppingListPage = () => {
             const res = await api.get('shopping-lists/', {
                 params: { group: activeGroup.id, start_date: dates.start, end_date: dates.end }
             });
-            setShoppingList(res.data[0] || null);
+            setShoppingList(listaDe(res)[0] || null);
         } catch (error) {
             console.error('Error recuperando la lista', error);
         }
@@ -212,18 +213,11 @@ export const ShoppingListPage = () => {
                         </h2>
 
                         {shoppingList.items.length > 0 && (
-                            <PDFDownloadLink
-                                document={
-                                    <ShoppingListPDF
-                                        shoppingList={shoppingList}
-                                        groupName={activeGroup?.name || "Mi Grupo"}
-                                    />
-                                }
-                                fileName={`Compra_${shoppingList.start_date}.pdf`}
-                                className="text-xs font-bold text-[color:hsl(var(--primary))] hover:bg-[color:hsl(var(--primary))]/10 border border-[color:hsl(var(--primary))]/20 px-4 py-2 rounded-lg transition-colors flex items-center gap-2"
-                            >
-                                {({ loading }) => loading ? '...' : <><ArrowDownTrayIcon className="w-4 h-4" /> Descargar PDF</>}
-                            </PDFDownloadLink>
+                            <BotonPDF
+                                componente={DescargaCompraPDF}
+                                shoppingList={shoppingList}
+                                groupName={activeGroup?.name || "Mi Grupo"}
+                            />
                         )}
                     </div>
 

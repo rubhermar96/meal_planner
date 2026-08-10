@@ -14,6 +14,12 @@ from rest_framework.test import APITestCase
 from .models import PlanningGroup
 
 
+def resultados(respuesta):
+    """Extrae los elementos de una respuesta de listado paginada."""
+    return respuesta.json()['results']
+
+
+
 @override_settings(SECURE_SSL_REDIRECT=False)
 class UserApiTests(APITestCase):
     def setUp(self):
@@ -61,7 +67,7 @@ class UserApiTests(APITestCase):
 
         listado = self.client.get('/api/groups/')
         self.assertEqual(listado.status_code, status.HTTP_200_OK)
-        self.assertEqual(listado.json(), [])
+        self.assertEqual(resultados(listado), [])
 
         detalle = self.client.get(f'/api/groups/{grupo_ajeno.id}/')
         self.assertEqual(detalle.status_code, status.HTTP_404_NOT_FOUND)

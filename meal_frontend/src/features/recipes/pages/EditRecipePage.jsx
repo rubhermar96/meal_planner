@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../../../api/axios";
 import { IngredientSelect } from "../components/IngredientSelect";
 import { UNITS, normalizeUnit } from "../../../utils/unitConstants";
+import { comprimirImagen } from "../../../utils/imagen";
 import { useAuth } from '../../auth/context/AuthContext';
 import {
     ArrowLeftIcon,
@@ -75,15 +76,19 @@ export const EditRecipePage = () => {
         setIngredients(newList);
     };
 
-    const handleImageChange = (e) => {
+    const handleImageChange = async (e) => {
         const file = e.target.files[0];
-        if (file) {
-            setPreviewImage(URL.createObjectURL(file));
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setNewImageBase64(reader.result);
-            };
-            reader.readAsDataURL(file);
+        if (!file) return;
+
+        setPreviewImage(URL.createObjectURL(file));
+        try {
+            // Se comprime en el navegador: subir la foto original del móvil
+            // significaba mandar más de 10 MB en base64.
+            setNewImageBase64(await comprimirImagen(file));
+        } catch (error) {
+            console.error('No se pudo procesar la imagen', error);
+            alert('No se pudo procesar la imagen. Prueba con otra.');
+            setPreviewImage(null);
         }
     };
 

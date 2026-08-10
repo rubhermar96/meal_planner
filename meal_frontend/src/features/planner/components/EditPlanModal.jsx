@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, useState, useEffect } from 'react';
 import { useAuth } from '../../auth/context/AuthContext';
 import api from '../../../api/axios';
 import {
@@ -10,9 +10,11 @@ import {
     BookmarkIcon,
     CheckBadgeIcon
 } from '@heroicons/react/24/outline';
-import { PDFDownloadLink } from '@react-pdf/renderer';
-import { RecipePDF } from '../../recipes/components/RecipePDF';
+import { BotonPDF } from '../../../components/BotonPDF';
 import { normalizeUnit } from '../../../utils/unitConstants';
+
+// La librería de PDF solo se descarga cuando se pulsa el botón.
+const DescargaRecetaPDF = lazy(() => import('../../recipes/components/DescargaRecetaPDF'));
 
 export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => {
     const { user } = useAuth();
@@ -163,13 +165,12 @@ export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => 
                                         Ingredientes necesarios
                                     </h4>
 
-                                    <PDFDownloadLink
-                                        document={<RecipePDF recipe={recipeData} />}
-                                        fileName={`Receta_${recipeData.name}.pdf`}
-                                        className="text-[color:hsl(var(--primary))] text-xs font-bold hover:underline flex items-center gap-1"
-                                    >
-                                        {({ loading }) => loading ? '...' : <><ArrowDownTrayIcon className="w-3 h-3" /> PDF</>}
-                                    </PDFDownloadLink>
+                                    <BotonPDF
+                                        componente={DescargaRecetaPDF}
+                                        recipe={recipeData}
+                                        etiqueta="PDF"
+                                        className="text-[color:hsl(var(--primary))] text-xs font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                                    />
                                 </div>
 
                                 <ul className="space-y-3 text-sm">

@@ -17,6 +17,12 @@ from users.models import PlanningGroup
 from .models import DailyPlan, ShoppingList, ShoppingListItem
 
 
+def resultados(respuesta):
+    """Extrae los elementos de una respuesta de listado paginada."""
+    return respuesta.json()['results']
+
+
+
 @override_settings(SECURE_SSL_REDIRECT=False)
 class BaseDatosDePrueba(APITestCase):
     def setUp(self):
@@ -83,7 +89,7 @@ class DailyPlanApiTests(BaseDatosDePrueba):
             group=self.mi_grupo, date='2026-03-01', meal=self.mi_receta, meal_slot='LUNCH'
         )
         respuesta = self.client.get('/api/plans/')
-        self.assertEqual([p['id'] for p in respuesta.json()], [mio.id])
+        self.assertEqual([p['id'] for p in resultados(respuesta)], [mio.id])
 
     def test_no_se_puede_borrar_el_plan_de_otro_grupo(self):
         ajeno = DailyPlan.objects.create(
@@ -103,7 +109,7 @@ class ShoppingListApiTests(BaseDatosDePrueba):
             group=self.mi_grupo, start_date='2026-01-01', end_date='2026-01-07'
         )
         respuesta = self.client.get('/api/shopping-lists/')
-        self.assertEqual([l['id'] for l in respuesta.json()], [mia.id])
+        self.assertEqual([l['id'] for l in resultados(respuesta)], [mia.id])
 
     def test_no_se_puede_borrar_la_lista_de_otro_grupo(self):
         ajena = ShoppingList.objects.create(
@@ -281,4 +287,4 @@ class ShoppingListItemTests(BaseDatosDePrueba):
             '&start_date=2026-01-01&end_date=2026-01-07'
         )
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
-        self.assertEqual([l['id'] for l in respuesta.json()], [self.lista['id']])
+        self.assertEqual([l['id'] for l in resultados(respuesta)], [self.lista['id']])

@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { PDFDownloadLink } from '@react-pdf/renderer';
 import api from '../../../api/axios';
 import { useAuth } from '../../auth/context/AuthContext';
-import { RecipePDF } from '../components/RecipePDF';
+import { BotonPDF } from '../../../components/BotonPDF';
 import {
     PencilSquareIcon,
     TrashIcon,
@@ -16,6 +15,9 @@ import {
     SparklesIcon,
     ClockIcon
 } from '@heroicons/react/24/outline';
+
+// La librería de PDF solo se descarga cuando se pulsa el botón.
+const DescargaRecetaPDF = lazy(() => import('../components/DescargaRecetaPDF'));
 
 export const RecipeDetailPage = () => {
     const { id } = useParams();
@@ -162,13 +164,12 @@ export const RecipeDetailPage = () => {
 
                 {/* BOTONERA DE ACCIONES */}
                 <div className="flex flex-wrap gap-3">
-                    <PDFDownloadLink
-                        document={<RecipePDF recipe={recipe} />}
-                        fileName={`Receta_${recipe.name}.pdf`}
-                        className="btn-secondary shadow-sm"
-                    >
-                        <ArrowDownTrayIcon className="w-5 h-5 mr-2" /> PDF
-                    </PDFDownloadLink>
+                    <BotonPDF
+                        componente={DescargaRecetaPDF}
+                        recipe={recipe}
+                        etiqueta="PDF"
+                        className="btn-secondary shadow-sm cursor-pointer"
+                    />
 
                     {isOwner && (
                         <>

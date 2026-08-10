@@ -1,34 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import CreatableSelect from 'react-select/creatable';
 import api from '../../../api/axios';
+import { useIngredients } from '../hooks/useIngredients';
 
 export const IngredientSelect = ({ value, onChange }) => {
-    const [options, setOptions] = useState([]);
-    const [isLoading, setIsLoading] = useState(false);
+    // La lista se comparte entre todas las filas de la receta (una sola petición).
+    const { ingredientes, cargando, anyadirIngrediente } = useIngredients();
+    const [creando, setCreando] = useState(false);
 
-    useEffect(() => {
-        loadIngredients();
-    }, []);
-
-    const loadIngredients = async () => {
-        try {
-            const res = await api.get('ingredients/');
-            const formatted = res.data.map(i => ({ value: i.id, label: i.name }));
-            setOptions(formatted);
-        } catch (error) {
-            console.error("Error cargando ingredientes:", error);
-        }
-    };
+    const options = ingredientes.map(i => ({ value: i.id, label: i.name }));
 
     const handleCreate = async (inputValue) => {
-        setIsLoading(true);
+        setCreando(true);
         try {
-            // Creamos el ingrediente
+            // Creamos el ingrediente. Si ya existía uno equivalente, el backend
+            // devuelve ese mismo en lugar de duplicarlo.
             const res = await api.post('ingredients/', { name: inputValue });
 
-            // Lo añadimos a la lista local
-            const newOption = { value: res.data.id, label: res.data.name };
-            setOptions((prev) => [...prev, newOption]);
+            anyadirIngrediente(res.data);
 
             // Seleccionamos el nuevo valor automáticamente
             onChange(res.data.id);
@@ -37,11 +26,12 @@ export const IngredientSelect = ({ value, onChange }) => {
             console.error("Error creando ingrediente:", error);
             alert("No se pudo crear el ingrediente.");
         } finally {
-            setIsLoading(false);
+            setCreando(false);
         }
     };
 
-    const currentOption = options.find(op => op.value === value);
+    const isLoading = cargando || creando;
+    const currentOption = options.find(op => op.value === value) ?? null;
 
     // --- ESTILOS PERSONALIZADOS PARA QUE PAREZCA TAILWIND ---
     // React-Select usa JS para estilos, así que mapeamos tus variables CSS aquí.

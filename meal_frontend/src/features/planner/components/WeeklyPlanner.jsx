@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useWeeklyCalendar } from '../../../hooks/useWeeklyCalendar';
-import api from '../../../api/axios';
+import api, { listaDe } from '../../../api/axios';
 import { useAuth } from '../../auth/context/AuthContext';
 import { RecipeSelectorModal } from '../../recipes/components/RecipeSelectorModal';
 import { EditPlanModal } from './EditPlanModal';
@@ -55,7 +55,7 @@ export const WeeklyPlanner = () => {
         setLoading(true);
         try {
             const response = await api.get(`plans/?start_date=${startStr}&end_date=${endStr}&group=${groupId}`);
-            setPlans(response.data);
+            setPlans(listaDe(response));
         } catch (error) {
             console.error("Error cargando planes:", error);
         } finally {

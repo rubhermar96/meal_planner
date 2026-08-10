@@ -208,6 +208,11 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    # Sin paginación, /api/meals/ devolvía la biblioteca entera (con todos los
+    # ingredientes anidados) en una sola respuesta. El tamaño de página es
+    # holgado para que las pantallas actuales sigan funcionando de una tacada.
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 100,
 }
 
 # Configuración básica de JWT

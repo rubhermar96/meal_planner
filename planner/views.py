@@ -15,7 +15,9 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
     serializer_class = DailyPlanSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        # meal_details serializa la receta entera con sus ingredientes, así que
+        # sin el prefetch cada plan de la semana disparaba varias consultas.
+        queryset = super().get_queryset().prefetch_related('meal__ingredients__ingredient')
         # Filtro de seguridad: Solo mis grupos
         queryset = queryset.filter(group__members=self.request.user)
 

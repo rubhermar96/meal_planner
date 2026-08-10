@@ -58,8 +58,9 @@ class MealViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if not user.is_authenticated:
             return Meal.objects.none()
-        # Solo mis recetas
-        return Meal.objects.filter(user=user)
+        # Solo mis recetas. El prefetch evita una consulta por receta (y otra
+        # por ingrediente) al serializar la lista completa.
+        return Meal.objects.filter(user=user).prefetch_related('ingredients__ingredient')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)

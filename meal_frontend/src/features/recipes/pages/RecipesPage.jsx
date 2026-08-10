@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../../../api/axios';
+import api, { listaDe } from '../../../api/axios';
 import { useAuth } from '../../auth/context/AuthContext';
 import {
     PlusIcon,
@@ -26,7 +26,7 @@ export const RecipesPage = () => {
     const fetchRecipes = async () => {
         try {
             const res = await api.get('meals/');
-            setRecipes(res.data);
+            setRecipes(listaDe(res));
         } catch (error) {
             console.error("Error cargando recetas", error);
         } finally {

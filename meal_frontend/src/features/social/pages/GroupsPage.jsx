@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import api from '../../../api/axios';
+import api, { listaDe } from '../../../api/axios';
 import { useAuth } from '../../auth/context/AuthContext';
 import {
     UserGroupIcon,
@@ -117,9 +117,10 @@ export const GroupsPage = () => {
     const loadGroups = async () => {
         try {
             const res = await api.get('groups/');
-            setGroups(res.data);
-            if (!activeGroup && res.data.length > 0) {
-                selectGroup(res.data[0]);
+            const grupos = listaDe(res);
+            setGroups(grupos);
+            if (!activeGroup && grupos.length > 0) {
+                selectGroup(grupos[0]);
             }
         } catch (error) {
             console.error(error);

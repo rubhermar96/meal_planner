@@ -20,6 +20,12 @@ from users.models import PlanningGroup
 from .models import Ingredient, Meal, RecipeIngredient
 
 
+def resultados(respuesta):
+    """Extrae los elementos de una respuesta de listado paginada."""
+    return respuesta.json()['results']
+
+
+
 @override_settings(SECURE_SSL_REDIRECT=False)
 class MediaProxyTests(APITestCase):
     def setUp(self):
@@ -73,7 +79,7 @@ class IngredienteApiTests(APITestCase):
 
     def test_el_listado_incluye_globales_y_propios_pero_no_ajenos(self):
         respuesta = self.client.get('/api/ingredients/')
-        nombres = {i['name'] for i in respuesta.json()}
+        nombres = {i['name'] for i in resultados(respuesta)}
         self.assertEqual(nombres, {'Sal', 'Tomate'})
 
     def test_no_se_puede_renombrar_un_ingrediente_global(self):
@@ -166,7 +172,7 @@ class MealApiTests(APITestCase):
 
     def test_no_se_ven_las_recetas_de_otros(self):
         self.client.force_authenticate(user=self.extranyo)
-        self.assertEqual(self.client.get('/api/meals/').json(), [])
+        self.assertEqual(resultados(self.client.get('/api/meals/')), [])
         self.assertEqual(
             self.client.get(f'/api/meals/{self.receta.id}/').status_code,
             status.HTTP_404_NOT_FOUND,
