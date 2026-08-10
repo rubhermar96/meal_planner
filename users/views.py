@@ -13,10 +13,18 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = (AllowAny,) # Permitir que cualquiera se registre sin estar logueado
     serializer_class = RegisterSerializer
 
-class UserViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.all()
+class UserViewSet(viewsets.GenericViewSet):
+    """
+    Deliberadamente NO es un ModelViewSet: solo se expone /api/users/me/.
+    Con un ModelViewSet el router publicaba list/retrieve/update/destroy sobre
+    User.objects.all(), lo que permitía a cualquier usuario autenticado listar
+    los emails de todos, cambiar sus datos o borrar sus cuentas.
+    """
     serializer_class = UserSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return User.objects.filter(pk=self.request.user.pk)
 
     # Esta función permite acceder a /api/users/me/
     @action(detail=False, methods=['get', 'patch'])

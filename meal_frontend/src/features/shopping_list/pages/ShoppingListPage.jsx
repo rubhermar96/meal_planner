@@ -27,17 +27,28 @@ export const ShoppingListPage = () => {
     const [loading, setLoading] = useState(false);
 
     const handleGenerate = async () => {
+        // El backend ya no asume ningún grupo por defecto, así que avisamos aquí
+        // en lugar de dejar que devuelva un 400 sin contexto.
+        if (!activeGroup?.id) {
+            alert("Selecciona primero un grupo en la página de Grupos.");
+            return;
+        }
+
         setLoading(true);
         try {
-            console.log(activeGroup)
             const res = await api.post('shopping-lists/generate/', {
                 start_date: dates.start,
                 end_date: dates.end,
-                group: activeGroup?.id
+                group: activeGroup.id
             });
             setShoppingList(res.data);
         } catch (error) {
-            alert("Error: " + (error.response?.data?.error || "Error al generar"));
+            const datos = error.response?.data;
+            // DRF devuelve los errores por campo: {"group": ["..."], ...}
+            const detalle = typeof datos === 'object' && datos !== null
+                ? Object.values(datos).flat().join(' ')
+                : null;
+            alert("Error: " + (detalle || "Error al generar"));
         } finally {
             setLoading(false);
         }

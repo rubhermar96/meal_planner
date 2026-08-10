@@ -15,7 +15,7 @@ router.register(r'meals', MealViewSet)
 router.register(r'ingredients', IngredientViewSet)
 router.register(r'plans', DailyPlanViewSet)
 router.register(r'shopping-lists', ShoppingListViewSet)
-router.register(r'users', UserViewSet)
+router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
 
 urlpatterns = [

@@ -9,7 +9,7 @@ from .serializers import DailyPlanSerializer, ShoppingListSerializer # <--- Aseg
 class DailyPlanViewSet(viewsets.ModelViewSet):
     queryset = DailyPlan.objects.all()
     serializer_class = DailyPlanSerializer
-    
+
     def get_queryset(self):
         queryset = super().get_queryset()
         # Filtro de seguridad: Solo mis grupos
@@ -30,20 +30,21 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
     queryset = ShoppingList.objects.all()
     serializer_class = ShoppingListSerializer
 
+    def get_queryset(self):
+        # Sin este filtro el viewset devolvía (y dejaba borrar) las listas de
+        # todos los grupos de la plataforma.
+        return super().get_queryset().filter(group__members=self.request.user)
+
     @action(detail=False, methods=['post'])
     def generate(self, request):
-        # 1. Pasamos los datos al serializer (incluyendo el group_id)
-        # Nota: Asumimos group=1 si no viene, para facilitar pruebas
-        data = request.data.copy()
-        if 'group' not in data:
-            data['group'] = 2
+        # El grupo es obligatorio y el serializer comprueba que sea uno de los
+        # del usuario. Antes se asumía group=2 cuando no venía, así que un
+        # usuario sin grupo activo acababa generando la lista de otra persona.
+        serializer = self.get_serializer(data=request.data)
 
-        serializer = self.get_serializer(data=data)
-        
-        # 2. Validamos (DRF comprueba fechas correctas, tipos, etc.)
-        if serializer.is_valid():
-            # 3. Guardamos (Esto dispara el método .create() del serializer con la lógica)
-            shopping_list = serializer.save()
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        # Validamos (DRF comprueba fechas correctas, tipos, pertenencia al grupo...)
+        serializer.is_valid(raise_exception=True)
+
+        # Guardamos (Esto dispara el método .create() del serializer con la lógica)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)

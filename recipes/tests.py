@@ -1,3 +1,172 @@
-from django.test import TestCase
+"""
+Pruebas de regresión de recetas, ingredientes y del proxy de media.
 
-# Create your tests here.
+Cubren tres fallos concretos:
+  1. /api/media-proxy/ servía cualquier fichero del servidor (../.env, ../db.sqlite3).
+  2. Los ingredientes globales los podía renombrar o borrar cualquier usuario.
+  3. import_recipe clonaba la receta privada de cualquiera con solo saber su ID.
+"""
+
+import shutil
+import tempfile
+from pathlib import Path
+
+from django.contrib.auth.models import User
+from django.test import override_settings
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from users.models import PlanningGroup
+from .models import Ingredient, Meal, RecipeIngredient
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class MediaProxyTests(APITestCase):
+    def setUp(self):
+        # <tmp>/media es MEDIA_ROOT; el "secreto" vive fuera, como el .env real.
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+        self.media_root = self.tmp / 'media'
+        (self.media_root / 'meals').mkdir(parents=True)
+        (self.media_root / 'meals' / 'foto.jpg').write_bytes(b'contenido-de-imagen')
+
+        (self.tmp / 'secreto.env').write_text('SECRET_KEY=no-deberia-verse')
+        # Mismo fichero con extensión permitida: comprueba que lo que corta el
+        # acceso es la contención de la ruta, no solo el filtro de extensión.
+        (self.tmp / 'secreto.jpg').write_bytes(b'tampoco-deberia-verse')
+
+    def _get(self, ruta):
+        with override_settings(MEDIA_ROOT=str(self.media_root)):
+            return self.client.get(f'/api/media-proxy/{ruta}')
+
+    def test_sirve_una_imagen_legitima(self):
+        respuesta = self._get('meals/foto.jpg')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(b''.join(respuesta.streaming_content), b'contenido-de-imagen')
+
+    def test_no_sale_del_directorio_de_media(self):
+        for ruta in ['../secreto.env', '../secreto.jpg', 'meals/../../secreto.jpg',
+                     '..%2Fsecreto.jpg', '../../../../etc/passwd']:
+            with self.subTest(ruta=ruta):
+                self.assertEqual(self._get(ruta).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_solo_sirve_imagenes(self):
+        (self.media_root / 'notas.txt').write_text('texto')
+        self.assertEqual(self._get('notas.txt').status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_fichero_inexistente_devuelve_404(self):
+        self.assertEqual(self._get('meals/no-existe.jpg').status_code, status.HTTP_404_NOT_FOUND)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class IngredienteApiTests(APITestCase):
+    def setUp(self):
+        self.duenyo = User.objects.create_user('duenyo', 'duenyo@correo.com', 'ClaveSegura123')
+        self.otro = User.objects.create_user('otro', 'otro@correo.com', 'ClaveSegura123')
+
+        self.global_ing = Ingredient.objects.create(name='Sal', user=None)
+        self.propio = Ingredient.objects.create(name='Tomate', user=self.otro)
+        self.ajeno = Ingredient.objects.create(name='Pimentón', user=self.duenyo)
+
+        self.client.force_authenticate(user=self.otro)
+
+    def test_el_listado_incluye_globales_y_propios_pero_no_ajenos(self):
+        respuesta = self.client.get('/api/ingredients/')
+        nombres = {i['name'] for i in respuesta.json()}
+        self.assertEqual(nombres, {'Sal', 'Tomate'})
+
+    def test_no_se_puede_renombrar_un_ingrediente_global(self):
+        respuesta = self.client.patch(
+            f'/api/ingredients/{self.global_ing.id}/', {'name': 'HACKEADO'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.global_ing.refresh_from_db()
+        self.assertEqual(self.global_ing.name, 'Sal')
+
+    def test_no_se_puede_borrar_un_ingrediente_global(self):
+        respuesta = self.client.delete(f'/api/ingredients/{self.global_ing.id}/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Ingredient.objects.filter(pk=self.global_ing.pk).exists())
+
+    def test_no_se_puede_modificar_el_ingrediente_de_otro_usuario(self):
+        respuesta = self.client.patch(
+            f'/api/ingredients/{self.ajeno.id}/', {'name': 'HACKEADO'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_si_se_puede_modificar_el_propio(self):
+        respuesta = self.client.patch(
+            f'/api/ingredients/{self.propio.id}/', {'name': 'Tomate pera'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.propio.refresh_from_db()
+        self.assertEqual(self.propio.name, 'Tomate pera')
+
+    def test_al_crear_se_asigna_al_usuario_actual(self):
+        respuesta = self.client.post('/api/ingredients/', {'name': 'Comino'}, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Ingredient.objects.get(name='Comino').user, self.otro)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class MealApiTests(APITestCase):
+    def setUp(self):
+        self.duenyo = User.objects.create_user('duenyo', 'duenyo@correo.com', 'ClaveSegura123')
+        self.extranyo = User.objects.create_user('extranyo', 'extranyo@correo.com', 'ClaveSegura123')
+
+        ingrediente = Ingredient.objects.create(name='Lentejas', user=self.duenyo)
+        self.receta = Meal.objects.create(name='Lentejas de la abuela', user=self.duenyo, base_servings=4)
+        RecipeIngredient.objects.create(
+            meal=self.receta, ingredient=ingrediente, quantity=400, unit='gramos'
+        )
+
+    def test_no_se_ven_las_recetas_de_otros(self):
+        self.client.force_authenticate(user=self.extranyo)
+        self.assertEqual(self.client.get('/api/meals/').json(), [])
+        self.assertEqual(
+            self.client.get(f'/api/meals/{self.receta.id}/').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_no_se_importa_una_receta_de_alguien_sin_grupo_comun(self):
+        self.client.force_authenticate(user=self.extranyo)
+        respuesta = self.client.post(f'/api/meals/{self.receta.id}/import_recipe/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(Meal.objects.filter(user=self.extranyo).exists())
+
+    def test_si_se_importa_una_receta_de_un_companyero_de_grupo(self):
+        grupo = PlanningGroup.objects.create(name='Piso compartido')
+        grupo.members.add(self.duenyo, self.extranyo)
+
+        self.client.force_authenticate(user=self.extranyo)
+        respuesta = self.client.post(f'/api/meals/{self.receta.id}/import_recipe/')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+
+        copia = Meal.objects.get(user=self.extranyo, source_meal=self.receta)
+        self.assertEqual(copia.name, 'Lentejas de la abuela')
+        # El ingrediente privado del otro usuario se clona, no se comparte.
+        ingrediente_copia = copia.ingredients.get().ingredient
+        self.assertEqual(ingrediente_copia.user, self.extranyo)
+
+    def test_importar_dos_veces_no_duplica(self):
+        grupo = PlanningGroup.objects.create(name='Piso compartido')
+        grupo.members.add(self.duenyo, self.extranyo)
+
+        self.client.force_authenticate(user=self.extranyo)
+        self.client.post(f'/api/meals/{self.receta.id}/import_recipe/')
+        self.client.post(f'/api/meals/{self.receta.id}/import_recipe/')
+        self.assertEqual(Meal.objects.filter(user=self.extranyo).count(), 1)
+
+    def test_al_crear_una_receta_se_asigna_al_usuario_actual(self):
+        self.client.force_authenticate(user=self.extranyo)
+        ingrediente = Ingredient.objects.create(name='Arroz', user=None)
+        respuesta = self.client.post('/api/meals/', {
+            'name': 'Arroz blanco',
+            'base_servings': 2,
+            'meal_type': 'HOME',
+            'instructions': 'Hervir',
+            'ingredients': [{'ingredient': ingrediente.id, 'quantity': 200, 'unit': 'gramos'}],
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Meal.objects.get(name='Arroz blanco').user, self.extranyo)
