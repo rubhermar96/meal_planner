@@ -14,7 +14,7 @@ from rest_framework.test import APITestCase
 
 from recipes.models import Ingredient, Meal, RecipeIngredient
 from users.models import PlanningGroup
-from .models import DailyPlan, ShoppingList
+from .models import DailyPlan, ShoppingList, ShoppingListItem
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -155,3 +155,130 @@ class ShoppingListApiTests(BaseDatosDePrueba):
             'group': self.mi_grupo.id,
         }, format='json')
         self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_las_unidades_equivalentes_se_suman_en_una_sola_linea(self):
+        # Dos recetas con la misma unidad escrita distinto ("gr" y "gramos")
+        otra = Meal.objects.create(name='Otra receta', user=self.yo, base_servings=2)
+        RecipeIngredient.objects.create(
+            meal=otra, ingredient=self.ingrediente, quantity=50, unit='gr'
+        )
+        for receta in (self.mi_receta, otra):
+            DailyPlan.objects.create(
+                group=self.mi_grupo, date='2026-01-02', meal=receta,
+                meal_slot='LUNCH', target_servings=2,
+            )
+
+        respuesta = self.client.post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-01', 'end_date': '2026-01-07', 'group': self.mi_grupo.id,
+        }, format='json')
+        items = respuesta.json()['items']
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['unit'], 'gramos')
+        self.assertEqual(items[0]['quantity'], 150)
+
+
+class ModelosTests(BaseDatosDePrueba):
+    def test_el_texto_de_un_plan_sin_receta_no_revienta(self):
+        # Las comidas fuera de casa no tienen receta: el admin daba error 500.
+        plan = DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-02', meal=None,
+            meal_slot='DINNER', is_eating_out=True, custom_name='Pizzería',
+        )
+        self.assertIn('Pizzería', str(plan))
+
+    def test_el_texto_de_un_plan_con_receta_usa_su_nombre(self):
+        plan = DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-02', meal=self.mi_receta, meal_slot='LUNCH',
+        )
+        self.assertIn('Mi receta', str(plan))
+
+
+class ShoppingListItemTests(BaseDatosDePrueba):
+    def setUp(self):
+        super().setUp()
+        DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-02', meal=self.mi_receta,
+            meal_slot='LUNCH', target_servings=2,
+        )
+        self.lista = self._generar()
+
+    def _generar(self):
+        respuesta = self.client.post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-01', 'end_date': '2026-01-07', 'group': self.mi_grupo.id,
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        return respuesta.json()
+
+    def test_marcar_comprado_se_guarda_en_el_servidor(self):
+        item_id = self.lista['items'][0]['id']
+        respuesta = self.client.patch(
+            f'/api/shopping-list-items/{item_id}/', {'is_purchased': True}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+
+        # Se recupera del servidor, no del estado local del navegador
+        recargada = self.client.get(f'/api/shopping-lists/{self.lista["id"]}/').json()
+        self.assertTrue(recargada['items'][0]['is_purchased'])
+
+    def test_no_se_pueden_tocar_los_items_de_otro_grupo(self):
+        lista_ajena = ShoppingList.objects.create(
+            group=self.grupo_ajeno, start_date='2026-01-01', end_date='2026-01-07'
+        )
+        item_ajeno = ShoppingListItem.objects.create(
+            shopping_list=lista_ajena, name='Secreto', quantity=1, unit='unidades'
+        )
+        respuesta = self.client.patch(
+            f'/api/shopping-list-items/{item_ajeno.id}/', {'is_purchased': True}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_se_pueden_anyadir_productos_a_mano(self):
+        respuesta = self.client.post('/api/shopping-list-items/', {
+            'shopping_list': self.lista['id'],
+            'name': 'Papel higiénico',
+            'quantity': 2,
+            'unit': 'unidades',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(respuesta.json()['is_custom'])
+
+    def test_no_se_puede_anyadir_a_la_lista_de_otro_grupo(self):
+        lista_ajena = ShoppingList.objects.create(
+            group=self.grupo_ajeno, start_date='2026-02-01', end_date='2026-02-07'
+        )
+        respuesta = self.client.post('/api/shopping-list-items/', {
+            'shopping_list': lista_ajena.id, 'name': 'Colado', 'quantity': 1, 'unit': 'unidades',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_regenerar_no_crea_una_lista_nueva(self):
+        self._generar()
+        self._generar()
+        self.assertEqual(ShoppingList.objects.filter(group=self.mi_grupo).count(), 1)
+
+    def test_regenerar_conserva_lo_ya_tachado(self):
+        item_id = self.lista['items'][0]['id']
+        self.client.patch(
+            f'/api/shopping-list-items/{item_id}/', {'is_purchased': True}, format='json'
+        )
+        regenerada = self._generar()
+        self.assertTrue(regenerada['items'][0]['is_purchased'])
+
+    def test_regenerar_conserva_los_productos_anyadidos_a_mano(self):
+        self.client.post('/api/shopping-list-items/', {
+            'shopping_list': self.lista['id'], 'name': 'Papel higiénico',
+            'quantity': 2, 'unit': 'unidades',
+        }, format='json')
+
+        regenerada = self._generar()
+        nombres = [i['name'] for i in regenerada['items']]
+        self.assertIn('Papel higiénico', nombres)
+        self.assertIn('Garbanzos', nombres)
+
+    def test_se_puede_recuperar_la_lista_de_un_rango_ya_generado(self):
+        respuesta = self.client.get(
+            f'/api/shopping-lists/?group={self.mi_grupo.id}'
+            '&start_date=2026-01-01&end_date=2026-01-07'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual([l['id'] for l in respuesta.json()], [self.lista['id']])

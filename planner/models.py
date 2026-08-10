@@ -1,6 +1,7 @@
 from django.db import models
 from users.models import PlanningGroup
 from recipes.models import Meal
+from recipes.units import normalize_unit
 
 class DailyPlan(models.Model):
     """
@@ -35,7 +36,13 @@ class DailyPlan(models.Model):
         ordering = ['date', 'meal_slot'] # Ordenamos por fecha y luego por franja
 
     def __str__(self):
-        return f"{self.date} ({self.get_meal_slot_display()}) - {self.meal.name}"
+        # meal puede ser NULL (comidas fuera de casa), así que no se puede
+        # acceder a .name sin comprobarlo: el admin daba error 500.
+        if self.meal:
+            descripcion = self.meal.name
+        else:
+            descripcion = self.custom_name or 'Sin asignar'
+        return f"{self.date} ({self.get_meal_slot_display()}) - {descripcion}"
 
 class ShoppingList(models.Model):
     """
@@ -58,8 +65,18 @@ class ShoppingListItem(models.Model):
     shopping_list = models.ForeignKey(ShoppingList, related_name='items', on_delete=models.CASCADE)
     name = models.CharField(max_length=100)
     quantity = models.FloatField(default=0)
-    unit = models.CharField(max_length=20)
+    unit = models.CharField(max_length=20, blank=True)
     is_purchased = models.BooleanField(default=False)
+    # Los añadidos a mano (ej: 'Papel higiénico') no vienen de ninguna receta,
+    # así que hay que respetarlos al regenerar la lista.
+    is_custom = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['is_purchased', 'name']
+
+    def save(self, *args, **kwargs):
+        self.unit = normalize_unit(self.unit) if self.unit else ''
+        super().save(*args, **kwargs)
 
     def __str__(self):
         status = "[X]" if self.is_purchased else "[ ]"

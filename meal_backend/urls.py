@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from recipes.views import MealViewSet, IngredientViewSet, MediaProxyView
-from planner.views import DailyPlanViewSet, ShoppingListViewSet
+from planner.views import DailyPlanViewSet, ShoppingListViewSet, ShoppingListItemViewSet
 from users.views import RegisterView, UserViewSet, PlanningGroupViewSet
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
@@ -15,6 +15,7 @@ router.register(r'meals', MealViewSet)
 router.register(r'ingredients', IngredientViewSet)
 router.register(r'plans', DailyPlanViewSet)
 router.register(r'shopping-lists', ShoppingListViewSet)
+router.register(r'shopping-list-items', ShoppingListItemViewSet)
 router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
 

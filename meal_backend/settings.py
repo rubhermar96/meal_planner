@@ -107,10 +107,14 @@ WSGI_APPLICATION = 'meal_backend.wsgi.application'
 DB_ENGINE = os.environ.get('DB_ENGINE', 'sqlite3')
 
 if DB_ENGINE in ('sqlite', 'sqlite3'):
+    # Ojo: la ruta de SQLite tiene su propia variable a propósito. Si se
+    # reutilizara DB_NAME, un valor heredado de una configuración anterior de
+    # PostgreSQL haría que Django creara una base de datos vacía con ese nombre
+    # en lugar de abrir db.sqlite3.
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': os.environ.get('DB_NAME') or BASE_DIR / 'db.sqlite3',
+            'NAME': os.environ.get('SQLITE_PATH') or BASE_DIR / 'db.sqlite3',
         }
     }
 else:

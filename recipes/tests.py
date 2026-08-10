@@ -108,6 +108,49 @@ class IngredienteApiTests(APITestCase):
         self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Ingredient.objects.get(name='Comino').user, self.otro)
 
+    def test_crear_uno_equivalente_devuelve_el_existente_sin_duplicar(self):
+        # El selector del formulario los crea al vuelo: "tomate" no debe
+        # convertirse en un segundo ingrediente distinto de "Tomate".
+        for variante in ['tomate', 'TOMATE', '  Tomate  ']:
+            with self.subTest(variante=variante):
+                respuesta = self.client.post(
+                    '/api/ingredients/', {'name': variante}, format='json'
+                )
+                self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(respuesta.json()['id'], self.propio.id)
+
+        self.assertEqual(Ingredient.objects.filter(user=self.otro).count(), 1)
+
+    def test_no_se_duplica_uno_global(self):
+        respuesta = self.client.post('/api/ingredients/', {'name': 'sal'}, format='json')
+        self.assertEqual(respuesta.json()['id'], self.global_ing.id)
+        self.assertEqual(Ingredient.objects.filter(name__iexact='sal').count(), 1)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class UnidadesTests(APITestCase):
+    def test_se_guardan_siempre_en_forma_canonica(self):
+        usuario = User.objects.create_user('cocinero', 'c@correo.com', 'ClaveSegura123')
+        ingrediente = Ingredient.objects.create(name='Harina', user=usuario)
+        receta = Meal.objects.create(name='Bizcocho', user=usuario, base_servings=4)
+
+        for escrito, esperado in [('gr', 'gramos'), ('KG', 'kilogramos'), ('ml', 'mililitros'),
+                                  ('uds', 'unidades'), ('cda', 'cucharada'), ('cups', 'taza')]:
+            with self.subTest(escrito=escrito):
+                fila = RecipeIngredient.objects.create(
+                    meal=receta, ingredient=ingrediente, quantity=1, unit=escrito
+                )
+                self.assertEqual(fila.unit, esperado)
+
+    def test_una_unidad_desconocida_se_respeta(self):
+        usuario = User.objects.create_user('cocinero', 'c@correo.com', 'ClaveSegura123')
+        ingrediente = Ingredient.objects.create(name='Azafrán', user=usuario)
+        receta = Meal.objects.create(name='Paella', user=usuario, base_servings=4)
+        fila = RecipeIngredient.objects.create(
+            meal=receta, ingredient=ingrediente, quantity=1, unit='hebras'
+        )
+        self.assertEqual(fila.unit, 'hebras')
+
 
 @override_settings(SECURE_SSL_REDIRECT=False)
 class MealApiTests(APITestCase):

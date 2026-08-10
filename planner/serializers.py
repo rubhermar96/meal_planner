@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import DailyPlan, ShoppingList, ShoppingListItem, Meal
 from recipes.serializers import MealSerializer
-from users.models import PlanningGroup
+from recipes.units import normalize_unit
 from django.db import transaction
 
 
@@ -13,6 +13,7 @@ class UserScopedRelationsMixin:
     estaba filtrada, pero la escritura permitía crear planes en el grupo de otro
     usuario o con recetas ajenas.
     """
+    # {nombre_del_campo: función(queryset, usuario) -> queryset}
     user_scoped_fields = {}
 
     def __init__(self, *args, **kwargs):
@@ -20,22 +21,21 @@ class UserScopedRelationsMixin:
         user = getattr(self.context.get('request'), 'user', None)
         authenticated = user is not None and user.is_authenticated
 
-        for field_name, model in self.user_scoped_fields.items():
-            if field_name not in self.fields:
+        for field_name, acotar in self.user_scoped_fields.items():
+            field = self.fields.get(field_name)
+            if field is None or getattr(field, 'queryset', None) is None:
                 continue
-            if not authenticated:
-                self.fields[field_name].queryset = model._default_manager.none()
-            elif model is PlanningGroup:
-                self.fields[field_name].queryset = model.objects.filter(members=user)
-            else:
-                self.fields[field_name].queryset = model.objects.filter(user=user)
+            field.queryset = acotar(field.queryset, user) if authenticated else field.queryset.none()
 
 
 class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     # Al leer, queremos ver todos los datos de la comida (nombre, foto, etc), no solo el ID
     meal_details = MealSerializer(source='meal', read_only=True)
 
-    user_scoped_fields = {'group': PlanningGroup, 'meal': Meal}
+    user_scoped_fields = {
+        'group': lambda qs, user: qs.filter(members=user),
+        'meal': lambda qs, user: qs.filter(user=user),
+    }
 
     class Meta:
         model = DailyPlan
@@ -65,10 +65,20 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
 
         return data
 
-class ShoppingListItemSerializer(serializers.ModelSerializer):
+class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    """
+    Se usa anidado (solo lectura) dentro de ShoppingListSerializer y también
+    suelto en /api/shopping-list-items/, que es lo que permite marcar un
+    producto como comprado o añadir uno a mano.
+    """
+    user_scoped_fields = {
+        'shopping_list': lambda qs, user: qs.filter(group__members=user),
+    }
+
     class Meta:
         model = ShoppingListItem
-        fields = ['id', 'name', 'quantity', 'unit', 'is_purchased']
+        fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'is_purchased', 'is_custom']
+        read_only_fields = ['is_custom']  # Lo decide la vista, no el cliente
 
 class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     items = ShoppingListItemSerializer(many=True, read_only=True)
@@ -76,7 +86,7 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
     # Estos campos ya existen en el modelo, así que DRF los usará para validar
     # que vengan en el JSON (start_date, end_date, group).
 
-    user_scoped_fields = {'group': PlanningGroup}
+    user_scoped_fields = {'group': lambda qs, user: qs.filter(members=user)}
 
     class Meta:
         model = ShoppingList
@@ -94,56 +104,70 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
 
     def create(self, validated_data):
         """
-        Aquí está la MAGIA. Sobrescribimos la creación estándar.
-        En lugar de solo guardar fechas, calculamos los ingredientes.
+        Genera (o regenera) la lista de un grupo para un rango de fechas.
+
+        Es idempotente a propósito: antes cada clic en "Generar" creaba una
+        lista nueva, así que la tabla se llenaba de listas huérfanas y no había
+        forma de volver a la anterior. Ahora se reutiliza la del mismo rango y:
+          - se respeta lo que ya estaba tachado,
+          - se conservan los productos añadidos a mano.
         """
+        group = validated_data['group']
         start_date = validated_data['start_date']
         end_date = validated_data['end_date']
-        group = validated_data['group']
 
-        # 1. Lógica de Negocio: Buscar planes y calcular ingredientes
+        totales = self._calcular_totales(group, start_date, end_date)
+
+        with transaction.atomic():
+            shopping_list = (
+                ShoppingList.objects
+                .filter(group=group, start_date=start_date, end_date=end_date)
+                .order_by('-created_at')
+                .first()
+            )
+            if shopping_list is None:
+                shopping_list = ShoppingList.objects.create(**validated_data)
+
+            generados = shopping_list.items.filter(is_custom=False)
+            ya_comprados = {
+                (item.name.lower(), item.unit)
+                for item in generados
+                if item.is_purchased
+            }
+            generados.delete()
+
+            ShoppingListItem.objects.bulk_create([
+                ShoppingListItem(
+                    shopping_list=shopping_list,
+                    name=nombre,
+                    quantity=round(cantidad, 2),
+                    unit=unidad,
+                    is_purchased=(nombre.lower(), unidad) in ya_comprados,
+                )
+                for (nombre, unidad), cantidad in totales.items()
+            ])
+
+        return shopping_list
+
+    @staticmethod
+    def _calcular_totales(group, start_date, end_date):
+        """Suma los ingredientes de los planes del rango, escalados por raciones."""
         plans = DailyPlan.objects.filter(
             group=group,
             date__range=[start_date, end_date],
-            is_eating_out=False
-        ).select_related('meal')
+            is_eating_out=False,
+            meal__isnull=False,  # Un plan sin receta no aporta ingredientes
+        ).select_related('meal').prefetch_related('meal__ingredients__ingredient')
 
-        # Si no hay planes, podríamos lanzar error, o crear lista vacía.
-        # Aquí creamos lista vacía para no romper el flujo.
-        
-        ingredients_totals = {}
-
+        totales = {}
         for plan in plans:
             # Cálculo de ratio (Raciones deseadas / Raciones base)
             # Evitamos división por cero si la receta estuviera mal
             base = plan.meal.base_servings if plan.meal.base_servings > 0 else 1
             ratio = plan.target_servings / base
-            
+
             for recipe_ing in plan.meal.ingredients.all():
-                needed_qty = recipe_ing.quantity * ratio
-                key = (recipe_ing.ingredient.name, recipe_ing.unit)
-                
-                if key in ingredients_totals:
-                    ingredients_totals[key] += needed_qty
-                else:
-                    ingredients_totals[key] = needed_qty
+                clave = (recipe_ing.ingredient.name, normalize_unit(recipe_ing.unit))
+                totales[clave] = totales.get(clave, 0) + recipe_ing.quantity * ratio
 
-        # 2. Guardado Atómico (Todo o nada)
-        with transaction.atomic():
-            # A. Creamos la cabecera de la lista (usando los datos validados)
-            shopping_list = ShoppingList.objects.create(**validated_data)
-
-            # B. Creamos los items calculados
-            items_to_create = []
-            for (name, unit), qty in ingredients_totals.items():
-                items_to_create.append(ShoppingListItem(
-                    shopping_list=shopping_list,
-                    name=name,
-                    quantity=round(qty, 2),
-                    unit=unit
-                ))
-            
-            # Bulk create es más eficiente que hacer un create por cada ingrediente
-            ShoppingListItem.objects.bulk_create(items_to_create)
-
-        return shopping_list
+        return totales

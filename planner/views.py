@@ -3,7 +3,11 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
 from .models import DailyPlan, ShoppingList, ShoppingListItem
-from .serializers import DailyPlanSerializer, ShoppingListSerializer # <--- Asegúrate de tener este serializer (lo creamos ahora)
+from .serializers import (
+    DailyPlanSerializer,
+    ShoppingListSerializer,
+    ShoppingListItemSerializer,
+)
 
 
 class DailyPlanViewSet(viewsets.ModelViewSet):
@@ -33,7 +37,23 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         # Sin este filtro el viewset devolvía (y dejaba borrar) las listas de
         # todos los grupos de la plataforma.
-        return super().get_queryset().filter(group__members=self.request.user)
+        queryset = (
+            super().get_queryset()
+            .filter(group__members=self.request.user)
+            .prefetch_related('items')
+        )
+
+        # Filtros para que el frontend pueda recuperar la lista ya generada de
+        # un rango en vez de crear una nueva cada vez que se abre la página.
+        parametros = self.request.query_params
+        if parametros.get('group'):
+            queryset = queryset.filter(group_id=parametros['group'])
+        if parametros.get('start_date'):
+            queryset = queryset.filter(start_date=parametros['start_date'])
+        if parametros.get('end_date'):
+            queryset = queryset.filter(end_date=parametros['end_date'])
+
+        return queryset.order_by('-created_at')
 
     @action(detail=False, methods=['post'])
     def generate(self, request):
@@ -48,3 +68,25 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
         # Guardamos (Esto dispara el método .create() del serializer con la lógica)
         serializer.save()
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class ShoppingListItemViewSet(viewsets.ModelViewSet):
+    """
+    Items sueltos de la lista de la compra.
+
+    Existe para que marcar un producto como comprado se guarde en el servidor:
+    antes el tachado vivía solo en el estado de React y se perdía al recargar.
+    También permite añadir productos que no vienen de ninguna receta.
+    """
+    queryset = ShoppingListItem.objects.all()
+    serializer_class = ShoppingListItemSerializer
+
+    def get_queryset(self):
+        return super().get_queryset().filter(
+            shopping_list__group__members=self.request.user
+        )
+
+    def perform_create(self, serializer):
+        # Todo lo que se crea por esta vía es manual, así que sobrevive a las
+        # regeneraciones de la lista.
+        serializer.save(is_custom=True)

@@ -1,18 +1,30 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../../../api/axios';
 import { useWeeklyCalendar } from '../../../hooks/useWeeklyCalendar';
 import { useAuth } from '../../auth/context/AuthContext';
 
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import { ShoppingListPDF } from '../components/ShoppingListPDF';
-import { normalizeUnit } from '../../../utils/unitConstants';
+import { normalizeUnit, UNITS } from '../../../utils/unitConstants';
 import {
     ShoppingCartIcon,
     ArrowDownTrayIcon,
     CheckIcon,
     SparklesIcon,
-    FunnelIcon
+    FunnelIcon,
+    PlusIcon,
+    TrashIcon
 } from '@heroicons/react/24/outline';
+
+// Mensaje de error legible a partir de la respuesta de DRF ({"campo": ["..."]})
+const mensajeDeError = (error, porDefecto) => {
+    const datos = error.response?.data;
+    if (datos && typeof datos === 'object') {
+        const detalle = Object.values(datos).flat().join(' ');
+        if (detalle) return detalle;
+    }
+    return porDefecto;
+};
 
 export const ShoppingListPage = () => {
     const { startDate, endDate, format } = useWeeklyCalendar();
@@ -25,6 +37,28 @@ export const ShoppingListPage = () => {
 
     const [shoppingList, setShoppingList] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [nuevoProducto, setNuevoProducto] = useState({ name: '', quantity: '', unit: 'unidades' });
+
+    // Al abrir la página (o al cambiar de fechas/grupo) recuperamos la lista ya
+    // generada para ese rango, en vez de partir de cero cada vez.
+    const cargarListaExistente = useCallback(async () => {
+        if (!activeGroup?.id) {
+            setShoppingList(null);
+            return;
+        }
+        try {
+            const res = await api.get('shopping-lists/', {
+                params: { group: activeGroup.id, start_date: dates.start, end_date: dates.end }
+            });
+            setShoppingList(res.data[0] || null);
+        } catch (error) {
+            console.error('Error recuperando la lista', error);
+        }
+    }, [activeGroup?.id, dates.start, dates.end]);
+
+    useEffect(() => {
+        cargarListaExistente();
+    }, [cargarListaExistente]);
 
     const handleGenerate = async () => {
         // El backend ya no asume ningún grupo por defecto, así que avisamos aquí
@@ -43,22 +77,61 @@ export const ShoppingListPage = () => {
             });
             setShoppingList(res.data);
         } catch (error) {
-            const datos = error.response?.data;
-            // DRF devuelve los errores por campo: {"group": ["..."], ...}
-            const detalle = typeof datos === 'object' && datos !== null
-                ? Object.values(datos).flat().join(' ')
-                : null;
-            alert("Error: " + (detalle || "Error al generar"));
+            alert("Error: " + mensajeDeError(error, "Error al generar"));
         } finally {
             setLoading(false);
         }
     };
 
+    // Marcar/desmarcar ahora se guarda en el servidor. Actualizamos primero la
+    // pantalla y revertimos si la petición falla.
     const toggleItem = async (itemId, currentStatus) => {
-        const updatedItems = shoppingList.items.map(item =>
-            item.id === itemId ? { ...item, is_purchased: !currentStatus } : item
-        );
-        setShoppingList({ ...shoppingList, items: updatedItems });
+        const previo = shoppingList;
+        setShoppingList({
+            ...shoppingList,
+            items: shoppingList.items.map(item =>
+                item.id === itemId ? { ...item, is_purchased: !currentStatus } : item
+            )
+        });
+
+        try {
+            await api.patch(`shopping-list-items/${itemId}/`, { is_purchased: !currentStatus });
+        } catch (error) {
+            setShoppingList(previo);
+            alert("No se pudo guardar el cambio: " + mensajeDeError(error, "inténtalo de nuevo"));
+        }
+    };
+
+    const anyadirProducto = async (e) => {
+        e.preventDefault();
+        if (!nuevoProducto.name.trim() || !shoppingList) return;
+
+        try {
+            const res = await api.post('shopping-list-items/', {
+                shopping_list: shoppingList.id,
+                name: nuevoProducto.name.trim(),
+                quantity: nuevoProducto.quantity || 1,
+                unit: nuevoProducto.unit
+            });
+            setShoppingList({ ...shoppingList, items: [...shoppingList.items, res.data] });
+            setNuevoProducto({ name: '', quantity: '', unit: 'unidades' });
+        } catch (error) {
+            alert("No se pudo añadir: " + mensajeDeError(error, "inténtalo de nuevo"));
+        }
+    };
+
+    const borrarProducto = async (itemId) => {
+        const previo = shoppingList;
+        setShoppingList({
+            ...shoppingList,
+            items: shoppingList.items.filter(item => item.id !== itemId)
+        });
+        try {
+            await api.delete(`shopping-list-items/${itemId}/`);
+        } catch (error) {
+            setShoppingList(previo);
+            alert("No se pudo borrar: " + mensajeDeError(error, "inténtalo de nuevo"));
+        }
     };
 
     return (
@@ -184,13 +257,25 @@ export const ShoppingListPage = () => {
                                 </div>
 
                                 {/* Cantidad */}
-                                <div className={`text-sm font-mono font-medium px-3 py-1 rounded-md transition-colors
+                                <div className="flex items-center gap-2">
+                                    {item.is_custom && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); borrarProducto(item.id); }}
+                                            className="p-1.5 rounded-md text-[color:hsl(var(--muted-foreground))] opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer"
+                                            title="Quitar de la lista"
+                                        >
+                                            <TrashIcon className="w-4 h-4" />
+                                        </button>
+                                    )}
+                                    <div className={`text-sm font-mono font-medium px-3 py-1 rounded-md transition-colors
                                     ${item.is_purchased
-                                        ? 'bg-transparent text-[color:hsl(var(--muted-foreground))]'
-                                        : 'bg-[color:hsl(var(--muted))]/50 text-[color:hsl(var(--foreground))]'
-                                    }`}
-                                >
-                                    {item.quantity} {normalizeUnit(item.unit)}
+                                            ? 'bg-transparent text-[color:hsl(var(--muted-foreground))]'
+                                            : 'bg-[color:hsl(var(--muted))]/50 text-[color:hsl(var(--foreground))]'
+                                        }`}
+                                    >
+                                        {item.quantity} {normalizeUnit(item.unit)}
+                                    </div>
                                 </div>
                             </div>
                         ))}
@@ -208,6 +293,47 @@ export const ShoppingListPage = () => {
                             </div>
                         )}
                     </div>
+
+                    {/* Añadir productos que no vienen de ninguna receta */}
+                    <form
+                        onSubmit={anyadirProducto}
+                        className="mt-6 pt-6 border-t border-[color:hsl(var(--border))] flex flex-col sm:flex-row gap-3"
+                    >
+                        <input
+                            type="text"
+                            value={nuevoProducto.name}
+                            onChange={e => setNuevoProducto({ ...nuevoProducto, name: e.target.value })}
+                            placeholder="Añadir producto (ej: papel higiénico)"
+                            className="input flex-1 bg-[color:hsl(var(--background))]"
+                        />
+                        <div className="flex gap-3">
+                            <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={nuevoProducto.quantity}
+                                onChange={e => setNuevoProducto({ ...nuevoProducto, quantity: e.target.value })}
+                                placeholder="Cant."
+                                className="input w-24 text-center bg-[color:hsl(var(--background))]"
+                            />
+                            <select
+                                value={nuevoProducto.unit}
+                                onChange={e => setNuevoProducto({ ...nuevoProducto, unit: e.target.value })}
+                                className="input w-32 bg-[color:hsl(var(--background))] text-sm cursor-pointer"
+                            >
+                                {UNITS.map(u => (
+                                    <option key={u.value} value={u.value}>{u.label}</option>
+                                ))}
+                            </select>
+                            <button
+                                type="submit"
+                                disabled={!nuevoProducto.name.trim()}
+                                className="btn-primary px-4 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <PlusIcon className="w-5 h-5" />
+                            </button>
+                        </div>
+                    </form>
                 </div>
             )}
         </div>

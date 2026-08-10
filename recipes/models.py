@@ -1,16 +1,42 @@
 from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
 from django.contrib.auth.models import User
 from PIL import Image, ImageOps
 from io import BytesIO
 from django.core.files.base import ContentFile
-from django.core.files import File
+import logging
 import os
+import uuid
+
+from .units import normalize_unit
+
+logger = logging.getLogger(__name__)
+
 
 class Ingredient(models.Model):
     name = models.CharField(max_length=100)
     # user=Null -> Ingrediente Global (Agua, Sal)
     # user=User -> Ingrediente Privado
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='ingredients')
+
+    class Meta:
+        # Sin esto el selector creaba "Tomate", "tomate" y "TOMATE" como
+        # ingredientes distintos, que luego salían en tres líneas de la compra.
+        # Hacen falta dos restricciones porque en SQL dos NULL no se consideran
+        # iguales, así que la de los privados no cubre los globales.
+        constraints = [
+            models.UniqueConstraint(
+                Lower('name'), 'user',
+                condition=Q(user__isnull=False),
+                name='ingrediente_unico_por_usuario',
+            ),
+            models.UniqueConstraint(
+                Lower('name'),
+                condition=Q(user__isnull=True),
+                name='ingrediente_global_unico',
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -32,57 +58,37 @@ class Meal(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='meals')
     source_meal = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='copies')
     
-    def save(self, *args, **kwargs):
-        # Optimization: Compress image if it's new
-        # Note: This simply checks if there is an image. 
-        # A more robust check would be comparing with the old value, but for simplicity/freshness:
-        if self.image:
-            try:
-                # We open the image. If it's already a file object, this works.
-                # If it's a new upload (InMemoryUploadedFile), this works.
-                # Using 'open' ensures the file pointer is ready.
-                
-                # Check if it is already compressed/processed (to avoid re-compression recursion)
-                # This is tricky without a flag. 
-                # However, usually uploads are InMemoryUploadedFile, while saved files are FieldFile.
-                
-                # Let's check name. If it ends in .jpg and we are enforcing jpg, we might skip?
-                # But user might upload a huge jpg.
-                
-                # Safe approach: Only process if it has not been committed to storage yet?
-                # or if it is an InMemoryUploadedFile.
-                from django.core.files.uploadedfile import InMemoryUploadedFile
-                
-                if isinstance(self.image.file, InMemoryUploadedFile) or hasattr(self.image.file, 'name'):
-                     # Basic compression logic
-                    img = Image.open(self.image)
-                    # Corregir orientación basada en EXIF (móviles verticales)
-                    img = ImageOps.exif_transpose(img)
+    MAX_IMAGE_WIDTH = 800
 
-                    if img.mode != 'RGB':
-                        img = img.convert('RGB')
-                    
-                    max_width = 800
-                    if img.width > max_width:
-                        ratio = max_width / float(img.width)
-                        height = int((float(img.height) * float(ratio)))
-                        img = img.resize((max_width, height), Image.Resampling.LANCZOS)
-                    
-                    im_io = BytesIO()
-                    img.save(im_io, name=self.image.name, format='JPEG', quality=75)
-                    
-                    # Generate a clean filename
-                    original_name = self.image.name
-                    if not original_name:
-                         original_name = f"meal_{uuid.uuid4()}.jpg"
-                    
-                    filename = os.path.splitext(os.path.basename(original_name))[0] + '.jpg'
-                    
-                    new_image = ContentFile(im_io.getvalue(), name=filename)
-                    self.image = new_image
-            except Exception as e:
-                # If there's any error opening index/file, we skip compression
-                pass
+    def save(self, *args, **kwargs):
+        # Solo comprimimos cuando llega una imagen nueva sin guardar todavía.
+        # Antes se recomprimía en CADA save(), así que editar el nombre de una
+        # receta reescribía el JPEG y le quitaba un poco de calidad cada vez.
+        if self.image and not self.image._committed:
+            try:
+                img = Image.open(self.image)
+                # Corregir orientación basada en EXIF (móviles verticales)
+                img = ImageOps.exif_transpose(img)
+
+                if img.mode != 'RGB':
+                    img = img.convert('RGB')
+
+                if img.width > self.MAX_IMAGE_WIDTH:
+                    ratio = self.MAX_IMAGE_WIDTH / float(img.width)
+                    height = int(float(img.height) * ratio)
+                    img = img.resize((self.MAX_IMAGE_WIDTH, height), Image.Resampling.LANCZOS)
+
+                im_io = BytesIO()
+                img.save(im_io, format='JPEG', quality=75)
+
+                original_name = self.image.name or f"meal_{uuid.uuid4()}.jpg"
+                filename = os.path.splitext(os.path.basename(original_name))[0] + '.jpg'
+
+                self.image = ContentFile(im_io.getvalue(), name=filename)
+            except Exception:
+                # Si la imagen no se puede procesar la guardamos tal cual, pero
+                # dejamos rastro: antes el fallo desaparecía en silencio.
+                logger.warning("No se pudo comprimir la imagen de la receta", exc_info=True)
 
         super().save(*args, **kwargs)
 
@@ -94,6 +100,12 @@ class RecipeIngredient(models.Model):
     ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE)
     quantity = models.FloatField()
     unit = models.CharField(max_length=50)
+
+    def save(self, *args, **kwargs):
+        # Guardamos siempre la unidad canónica para que la lista de la compra
+        # pueda sumar cantidades de recetas creadas en momentos distintos.
+        self.unit = normalize_unit(self.unit)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.quantity} {self.unit} of {self.ingredient.name}"

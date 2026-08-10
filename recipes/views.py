@@ -32,8 +32,22 @@ class IngredientViewSet(viewsets.ModelViewSet):
         return Ingredient.objects.filter(user=user)
 
     def perform_create(self, serializer):
+        nombre = serializer.validated_data['name'].strip()
+
+        # El selector del formulario crea el ingrediente al vuelo, así que es
+        # fácil acabar con "Tomate" y "tomate". Si ya existe uno equivalente
+        # (propio o global) devolvemos ese en lugar de duplicar.
+        existente = Ingredient.objects.filter(
+            Q(user=self.request.user) | Q(user__isnull=True),
+            name__iexact=nombre,
+        ).first()
+
+        if existente is not None:
+            serializer.instance = existente
+            return
+
         # Al crear, asignamos al usuario actual
-        serializer.save(user=self.request.user)
+        serializer.save(user=self.request.user, name=nombre)
 
 
 class MealViewSet(viewsets.ModelViewSet):
