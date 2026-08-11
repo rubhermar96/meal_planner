@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom
 import { AuthProvider } from "./features/auth/context/AuthContext";
 import { useAuth } from "./features/auth/hooks/useAuth";
 import { ToastProvider } from "./components/Toast";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 // Importamos el Layout nuevo que acabamos de modificar
 import { Layout } from "./components/Layout";
 
@@ -12,6 +13,8 @@ import { CreateRecipePage } from "./features/recipes/pages/CreateRecipePage";
 import { ShoppingListPage } from "./features/shopping_list/pages/ShoppingListPage";
 import { LoginPage } from "./features/auth/pages/LoginPage";
 import { RegisterPage } from "./features/auth/pages/RegisterPage";
+import { ForgotPasswordPage } from "./features/auth/pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "./features/auth/pages/ResetPasswordPage";
 import { ProfilePage } from "./features/social/pages/ProfilePage";
 import { GroupsPage } from "./features/social/pages/GroupsPage";
 import { EditRecipePage } from "./features/recipes/pages/EditRecipePage";
@@ -24,13 +27,16 @@ const PrivateRoute = () => {
 
 function App() {
   return (
-    <ToastProvider>
-      <AuthProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <AuthProvider>
         <BrowserRouter>
         <Routes>
           {/* Rutas Públicas */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password/:uid/:token" element={<ResetPasswordPage />} />
 
           {/* Rutas Privadas */}
           <Route element={<PrivateRoute />}>
@@ -50,9 +56,10 @@ function App() {
           {/* Redirección por defecto */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </ToastProvider>
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }
 

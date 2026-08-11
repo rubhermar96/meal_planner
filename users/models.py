@@ -13,10 +13,10 @@ class PlanningGroup(models.Model):
     # Relación: Un grupo tiene varios usuarios, y un usuario puede estar en varios grupos.
     members = models.ManyToManyField(User, related_name='planning_groups')
     
-    # Configuración de días: Guardaremos un JSON simple.
-    # Ejemplo: {"mon": true, "tue": true, "wed": false, ...}
-    planning_config = models.JSONField(default=dict, verbose_name="Días de planificación")
-    
+    # Nota: aquí hubo un planning_config (JSON con los días que se planifican)
+    # que nunca se llegó a leer ni a escribir. Cuando se implementen las franjas
+    # configurables por grupo conviene modelarlas de forma explícita.
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

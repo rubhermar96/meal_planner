@@ -3,11 +3,16 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from recipes.views import MealViewSet, IngredientViewSet, MediaProxyView
 from planner.views import DailyPlanViewSet, ShoppingListViewSet, ShoppingListItemViewSet
-from users.views import RegisterView, UserViewSet, PlanningGroupViewSet, GroupInvitationViewSet
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
+from users.views import (
+    RegisterView,
+    UserViewSet,
+    PlanningGroupViewSet,
+    GroupInvitationViewSet,
+    PasswordResetRequestView,
+    PasswordResetConfirmView,
+    TokenObtenerView,
 )
+from rest_framework_simplejwt.views import TokenRefreshView
 
 # El router crea automáticamente rutas como /meals/, /meals/5/, etc.
 router = DefaultRouter()
@@ -23,8 +28,11 @@ router.register(r'invitations', GroupInvitationViewSet, basename='invitation')
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include(router.urls)), # Todas nuestras rutas empezarán por /api/
-    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/', TokenObtenerView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/register/', RegisterView.as_view(), name='register'),
+    path('api/password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
+    path('api/password-reset/confirm/', PasswordResetConfirmView.as_view(),
+         name='password_reset_confirm'),
     path('api/media-proxy/<path:filepath>', MediaProxyView.as_view(), name='media_proxy'),
 ]

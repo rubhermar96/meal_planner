@@ -42,12 +42,10 @@ class Ingredient(models.Model):
         return self.name
 
 class Meal(models.Model):
-    MEAL_TYPES = [
-        ('HOME', 'Hecho en casa'),
-        ('OUT', 'Comida fuera'),
-    ]
+    # Nota: aquí hubo un campo meal_type (HOME/OUT) que nunca llegó a usarse.
+    # Comer fuera se resuelve en DailyPlan.is_eating_out, que no necesita que
+    # exista una receta.
     name = models.CharField(max_length=200)
-    meal_type = models.CharField(max_length=10, choices=MEAL_TYPES, default='HOME')
     base_servings = models.PositiveIntegerField(default=2)
 
     # Local storage for images

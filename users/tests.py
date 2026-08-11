@@ -7,6 +7,8 @@ datos de otra cuenta o borrarla.
 """
 
 from django.contrib.auth.models import User
+from django.core import mail
+from django.core.cache import cache
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -224,3 +226,139 @@ class SalirDelGrupoTests(APITestCase):
                 respuesta = self.client.post(f'/api/groups/{ajeno.id}/{ruta}/', {}, format='json')
                 self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(ajeno.members.filter(pk=self.companyero.pk).exists())
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class RegistroTests(APITestCase):
+    def test_al_registrarse_se_crea_un_grupo_personal(self):
+        # Sin grupo, el planificador y la lista de la compra no funcionan y el
+        # recién llegado no tiene forma de saber por qué.
+        respuesta = self.client.post('/api/register/', {
+            'username': 'nuevo', 'email': 'nuevo@correo.com', 'password': 'ClaveSegura123',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+
+        usuario = User.objects.get(username='nuevo')
+        self.assertEqual(usuario.planning_groups.count(), 1)
+
+    def test_no_se_admite_una_contrasenya_debil(self):
+        respuesta = self.client.post('/api/register/', {
+            'username': 'flojo', 'email': 'flojo@correo.com', 'password': '1234',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('password', respuesta.json())
+        self.assertFalse(User.objects.filter(username='flojo').exists())
+
+    def test_si_la_contrasenya_falla_no_queda_ningun_grupo_suelto(self):
+        grupos_antes = PlanningGroup.objects.count()
+        self.client.post('/api/register/', {
+            'username': 'flojo', 'email': 'flojo@correo.com', 'password': '1234',
+        }, format='json')
+        self.assertEqual(PlanningGroup.objects.count(), grupos_antes)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class RecuperarContrasenyaTests(APITestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user(
+            'olvidadizo', 'olvidadizo@correo.com', 'ClaveAntigua123'
+        )
+        mail.outbox.clear()
+        # El límite de peticiones se guarda en la caché, que sobrevive de un
+        # test a otro dentro del mismo proceso.
+        cache.clear()
+
+    def _enlace_del_correo(self):
+        self.assertEqual(len(mail.outbox), 1)
+        cuerpo = mail.outbox[0].body
+        uid, token = cuerpo.split('/reset-password/')[1].split('\n')[0].split('/')
+        return uid, token
+
+    def test_se_envia_un_correo_con_el_enlace(self):
+        respuesta = self.client.post(
+            '/api/password-reset/', {'email': 'olvidadizo@correo.com'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('reset-password', mail.outbox[0].body)
+
+    def test_un_email_desconocido_responde_igual_y_no_manda_nada(self):
+        # Responder distinto revelaría quién tiene cuenta en la plataforma.
+        conocido = self.client.post(
+            '/api/password-reset/', {'email': 'olvidadizo@correo.com'}, format='json'
+        )
+        mail.outbox.clear()
+        desconocido = self.client.post(
+            '/api/password-reset/', {'email': 'nadie@correo.com'}, format='json'
+        )
+        self.assertEqual(desconocido.status_code, conocido.status_code)
+        self.assertEqual(desconocido.json(), conocido.json())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_el_enlace_permite_cambiar_la_contrasenya(self):
+        self.client.post('/api/password-reset/', {'email': 'olvidadizo@correo.com'}, format='json')
+        uid, token = self._enlace_del_correo()
+
+        respuesta = self.client.post('/api/password-reset/confirm/', {
+            'uid': uid, 'token': token, 'new_password': 'ClaveNueva456',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.check_password('ClaveNueva456'))
+
+    def test_el_enlace_solo_sirve_una_vez(self):
+        self.client.post('/api/password-reset/', {'email': 'olvidadizo@correo.com'}, format='json')
+        uid, token = self._enlace_del_correo()
+        datos = {'uid': uid, 'token': token, 'new_password': 'ClaveNueva456'}
+
+        self.client.post('/api/password-reset/confirm/', datos, format='json')
+        segundo = self.client.post('/api/password-reset/confirm/', datos, format='json')
+        self.assertEqual(segundo.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_un_token_manipulado_no_cuela(self):
+        self.client.post('/api/password-reset/', {'email': 'olvidadizo@correo.com'}, format='json')
+        uid, _ = self._enlace_del_correo()
+
+        respuesta = self.client.post('/api/password-reset/confirm/', {
+            'uid': uid, 'token': 'inventado-123', 'new_password': 'ClaveNueva456',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.check_password('ClaveAntigua123'))
+
+    def test_no_se_acepta_una_contrasenya_nueva_debil(self):
+        self.client.post('/api/password-reset/', {'email': 'olvidadizo@correo.com'}, format='json')
+        uid, token = self._enlace_del_correo()
+
+        respuesta = self.client.post('/api/password-reset/confirm/', {
+            'uid': uid, 'token': token, 'new_password': '1234',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class LimiteDeIntentosTests(APITestCase):
+    """El login y el restablecimiento tienen freno contra la fuerza bruta."""
+
+    def setUp(self):
+        User.objects.create_user('victima', 'victima@correo.com', 'ClaveSegura123')
+        cache.clear()
+
+    def test_el_login_corta_tras_varios_intentos_fallidos(self):
+        codigos = [
+            self.client.post(
+                '/api/token/', {'username': 'victima', 'password': 'mal'}, format='json'
+            ).status_code
+            for _ in range(15)
+        ]
+        self.assertIn(status.HTTP_429_TOO_MANY_REQUESTS, codigos)
+
+    def test_el_restablecimiento_tambien_esta_limitado(self):
+        codigos = [
+            self.client.post(
+                '/api/password-reset/', {'email': 'victima@correo.com'}, format='json'
+            ).status_code
+            for _ in range(10)
+        ]
+        self.assertIn(status.HTTP_429_TOO_MANY_REQUESTS, codigos)

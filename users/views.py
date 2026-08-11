@@ -5,18 +5,32 @@ from rest_framework import generics
 from django.contrib.auth.models import User
 from django.db.models import Q
 from rest_framework.permissions import AllowAny
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import (
     RegisterSerializer,
     UserSerializer,
     PlanningGroupSerializer,
     GroupInvitationSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetConfirmSerializer,
 )
 from .models import PlanningGroup, GroupInvitation
+
+class TokenObtenerView(TokenObtainPairView):
+    """Login con su propio límite de intentos (ver DEFAULT_THROTTLE_RATES)."""
+    throttle_scope = 'login'
+
 
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     permission_classes = (AllowAny,) # Permitir que cualquiera se registre sin estar logueado
     serializer_class = RegisterSerializer
+    throttle_scope = 'register'
 
 class UserViewSet(viewsets.GenericViewSet):
     """
@@ -159,3 +173,59 @@ class GroupInvitationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         invitacion = self.get_object()
         invitacion.rechazar()
         return Response({"status": "Invitación rechazada"})
+
+class PasswordResetRequestView(generics.GenericAPIView):
+    """
+    Envía por correo un enlace para restablecer la contraseña.
+
+    Responde siempre lo mismo exista o no la cuenta: si dijéramos "ese email no
+    está registrado" estaríamos regalando una forma de averiguar quién tiene
+    cuenta en la plataforma.
+    """
+    permission_classes = (AllowAny,)
+    serializer_class = PasswordResetRequestSerializer
+    throttle_scope = 'password_reset'
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data['email']
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user is not None:
+            enlace = '{}/reset-password/{}/{}'.format(
+                settings.FRONTEND_URL.rstrip('/'),
+                urlsafe_base64_encode(force_bytes(user.pk)),
+                default_token_generator.make_token(user),
+            )
+            send_mail(
+                subject='Restablecer tu contraseña de MealPlanner',
+                message=(
+                    f"Hola {user.username}:\n\n"
+                    "Has pedido restablecer tu contraseña. Abre este enlace:\n\n"
+                    f"{enlace}\n\n"
+                    "Si no has sido tú, puedes ignorar este correo: tu contraseña "
+                    "no cambiará.\n"
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
+
+        return Response(
+            {"status": "Si ese correo tiene una cuenta, recibirás un enlace en unos minutos."}
+        )
+
+
+class PasswordResetConfirmView(generics.GenericAPIView):
+    """Fija la nueva contraseña a partir del enlace recibido."""
+    permission_classes = (AllowAny,)
+    serializer_class = PasswordResetConfirmSerializer
+    throttle_scope = 'password_reset'
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({"status": "Contraseña actualizada. Ya puedes iniciar sesión."})

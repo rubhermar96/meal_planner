@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AuthContext } from './auth-context';
-import api from '../../../api/axios';
+import api, { listaDe } from '../../../api/axios';
 import { jwtDecode } from "jwt-decode";
 
 /** Sesión guardada en el navegador, si el token sigue siendo válido. */
@@ -72,6 +72,28 @@ export const AuthProvider = ({ children }) => {
         }
     }, []);
 
+    // Si hay sesión pero ningún grupo elegido, cogemos el primero del servidor.
+    // Sin esto, quien acaba de registrarse ve el planificador pero no puede
+    // planificar nada hasta que descubre que tiene que pasar por "Mis Grupos".
+    useEffect(() => {
+        if (!user || activeGroup) return;
+
+        let cancelado = false;
+        api.get('groups/')
+            .then(res => {
+                const grupos = listaDe(res);
+                if (!cancelado && grupos.length > 0) {
+                    seleccionarGrupo(grupos[0]);
+                }
+            })
+            .catch(() => {
+                // Sin grupos o sin red: la pantalla de Grupos ya lo gestiona.
+            });
+
+        return () => { cancelado = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, activeGroup]);
+
     const login = async (username, password) => {
         const response = await api.post('token/', { username, password });
 
@@ -114,7 +136,7 @@ export const AuthProvider = ({ children }) => {
         return login(userData.username, userData.password);
     };
 
-    const selectGroup = (group) => {
+    const seleccionarGrupo = (group) => {
         setActiveGroup(group);
 
         // group puede ser null cuando el usuario sale de su último grupo: en ese
@@ -136,7 +158,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, register, logout, activeGroup, selectGroup }}>
+        <AuthContext.Provider value={{ user, login, register, logout, activeGroup, selectGroup: seleccionarGrupo }}>
             {children}
         </AuthContext.Provider>
     );

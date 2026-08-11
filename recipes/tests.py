@@ -213,7 +213,6 @@ class MealApiTests(APITestCase):
         respuesta = self.client.post('/api/meals/', {
             'name': 'Arroz blanco',
             'base_servings': 2,
-            'meal_type': 'HOME',
             'instructions': 'Hervir',
             'ingredients': [{'ingredient': ingrediente.id, 'quantity': 200, 'unit': 'gramos'}],
         }, format='json')
@@ -266,3 +265,57 @@ class RecetasDelGrupoTests(APITestCase):
         respuesta = self.client.delete(f'/api/meals/{self.suya.id}/')
         self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(Meal.objects.filter(pk=self.suya.pk).exists())
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class ImagenDeRecetaTests(APITestCase):
+    """La foto se podía cambiar pero no quitar."""
+
+    # PNG de 1x1 píxel
+    PNG_BASE64 = (
+        'data:image/png;base64,'
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    )
+
+    def setUp(self):
+        self.usuario = User.objects.create_user('cocinero', 'c@correo.com', 'ClaveSegura123')
+        self.ingrediente = Ingredient.objects.create(name='Harina', user=self.usuario)
+        self.client.force_authenticate(user=self.usuario)
+
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def _crear_con_foto(self):
+        with override_settings(MEDIA_ROOT=str(self.tmp)):
+            respuesta = self.client.post('/api/meals/', {
+                'name': 'Bizcocho', 'base_servings': 4, 'instructions': 'Hornear',
+                'image': self.PNG_BASE64,
+                'ingredients': [{'ingredient': self.ingrediente.id, 'quantity': 200, 'unit': 'gramos'}],
+            }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(respuesta.json()['image'])
+        return respuesta.json()['id']
+
+    def _payload(self, **extra):
+        datos = {
+            'name': 'Bizcocho', 'base_servings': 4, 'instructions': 'Hornear',
+            'ingredients': [{'ingredient': self.ingrediente.id, 'quantity': 200, 'unit': 'gramos'}],
+        }
+        datos.update(extra)
+        return datos
+
+    def test_editar_sin_mandar_imagen_conserva_la_que_habia(self):
+        meal_id = self._crear_con_foto()
+        with override_settings(MEDIA_ROOT=str(self.tmp)):
+            respuesta = self.client.put(f'/api/meals/{meal_id}/', self._payload(), format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertTrue(Meal.objects.get(pk=meal_id).image)
+
+    def test_mandar_imagen_nula_la_quita(self):
+        meal_id = self._crear_con_foto()
+        with override_settings(MEDIA_ROOT=str(self.tmp)):
+            respuesta = self.client.put(
+                f'/api/meals/{meal_id}/', self._payload(image=None), format='json'
+            )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertFalse(Meal.objects.get(pk=meal_id).image)

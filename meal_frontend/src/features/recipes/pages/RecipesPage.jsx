@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { listaDe } from '../../../api/axios';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
 import {
     PlusIcon,
@@ -13,6 +15,11 @@ import {
 export const RecipesPage = () => {
     const [recipes, setRecipes] = useState([]);
     const [loading, setLoading] = useState(true);
+    // La API está paginada: sin esto, a partir de la receta 101 el resto
+    // desaparecía del listado sin ningún aviso.
+    const [siguientePagina, setSiguientePagina] = useState(null);
+    const [cargandoMas, setCargandoMas] = useState(false);
+    const toast = useToast();
     const { user } = useAuth();
 
     // --- ESTADOS PARA FILTROS ---
@@ -21,16 +28,33 @@ export const RecipesPage = () => {
 
     useEffect(() => {
         fetchRecipes();
+        // Solo en la carga inicial: las siguientes páginas las pide "Cargar más".
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const fetchRecipes = async () => {
         try {
             const res = await api.get('meals/');
             setRecipes(listaDe(res));
+            setSiguientePagina(res.data?.next ?? null);
         } catch (error) {
-            console.error("Error cargando recetas", error);
+            toast.error(mensajeDeError(error, 'No se pudieron cargar las recetas'));
         } finally {
             setLoading(false);
+        }
+    };
+
+    const cargarMas = async () => {
+        if (!siguientePagina) return;
+        setCargandoMas(true);
+        try {
+            const res = await api.get(siguientePagina);
+            setRecipes(previas => [...previas, ...listaDe(res)]);
+            setSiguientePagina(res.data?.next ?? null);
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudieron cargar más recetas'));
+        } finally {
+            setCargandoMas(false);
         }
     };
 
@@ -177,6 +201,19 @@ export const RecipesPage = () => {
                             </Link>
                         );
                     })}
+                    {/* Solo aparece si el servidor dice que quedan más */}
+                    {siguientePagina && (
+                        <div className="col-span-full flex justify-center pt-4">
+                            <button
+                                type="button"
+                                onClick={cargarMas}
+                                disabled={cargandoMas}
+                                className="px-6 py-2.5 rounded-lg border border-[color:hsl(var(--border))] font-bold text-sm text-[color:hsl(var(--foreground))] hover:bg-[color:hsl(var(--muted))] transition-colors disabled:opacity-60 cursor-pointer"
+                            >
+                                {cargandoMas ? 'Cargando…' : 'Cargar más recetas'}
+                            </button>
+                        </div>
+                    )}
                 </div>
             ) : (
                 /* --- ESTADO VACÍO --- */

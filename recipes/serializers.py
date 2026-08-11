@@ -46,7 +46,7 @@ class MealSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Meal
-        fields = ['id', 'name', 'meal_type', 'base_servings', 'ingredients', 'owner_name', 'is_saved_by_user', 'instructions', 'image']
+        fields = ['id', 'name', 'base_servings', 'ingredients', 'owner_name', 'is_saved_by_user', 'instructions', 'image']
     
     def get_is_saved_by_user(self, obj):
         request = self.context.get('request')
@@ -81,15 +81,20 @@ class MealSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         # 1. Sacamos los datos especiales
         ingredients_data = validated_data.pop('ingredients', None)
-        image = validated_data.pop('image', None) # Sacamos la imagen por si viene nueva
+        # Hay que distinguir "no viene imagen en la petición" (se deja la que
+        # había) de "viene image: null" (el usuario la ha quitado). Con un
+        # simple `if image:` no se podía borrar la foto de una receta.
+        imagen_en_la_peticion = 'image' in validated_data
+        image = validated_data.pop('image', None)
 
         # 2. Actualizamos los campos normales (nombre, raciones, instrucciones...)
         instance = super().update(instance, validated_data)
 
         # 3. Lógica de la Imagen
-        # Si el usuario subió una nueva, actualizamos. Si no, dejamos la que estaba.
-        if image:
-            instance.image = image
+        if imagen_en_la_peticion:
+            # django-cleanup borra el fichero anterior del disco al reemplazarlo
+            # o al dejarlo vacío.
+            instance.image = image or None
             instance.save()
 
         # 4. Lógica de Ingredientes (Reemplazo completo)

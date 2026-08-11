@@ -99,7 +99,7 @@ export const LoginPage = () => {
                                 <label className="text-sm font-bold text-[color:hsl(var(--foreground))] flex items-center gap-2">
                                     Contraseña
                                 </label>
-                                <a href="#" className="text-xs font-medium text-[color:hsl(var(--primary))] hover:underline">
+                                <a href="/forgot-password" className="text-xs font-medium text-[color:hsl(var(--primary))] hover:underline">
                                     ¿Olvidaste la contraseña?
                                 </a>
                             </div>

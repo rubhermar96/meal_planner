@@ -26,6 +26,50 @@ const MEAL_SLOTS = [
     { key: 'SNACK', label: 'Otros', icon: SparklesIcon },
 ];
 
+// --- TARJETA DE PLAN ---
+// Fuera del componente: declarada dentro se recreaba en cada render.
+// Es un <button> y no un <div> para que funcione con el tabulador y con Enter.
+const PlanCard = ({ plan, onEditar }) => {
+    const clasesBase =
+        'rounded-xl p-2.5 cursor-pointer hover:shadow-md transition-all w-full text-left ' +
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:hsl(var(--ring))]';
+
+    if (plan.is_eating_out) {
+        return (
+            <button
+                type="button"
+                onClick={() => onEditar(plan)}
+                aria-label={`Editar comida fuera: ${plan.custom_name}`}
+                className={`${clasesBase} bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900/60`}
+            >
+                <div className="flex items-center gap-1.5 mb-1 text-orange-600/80 dark:text-orange-400/90">
+                    <BuildingStorefrontIcon className="w-3.5 h-3.5" />
+                    <span className="text-[9px] font-black uppercase tracking-wider">Fuera</span>
+                </div>
+                <p className="text-xs font-bold text-[color:hsl(var(--foreground))] leading-tight line-clamp-2">
+                    {plan.custom_name}
+                </p>
+            </button>
+        );
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={() => onEditar(plan)}
+            aria-label={`Editar ${plan.meal_details?.name}`}
+            className={`${clasesBase} bg-[color:hsl(var(--primary))]/5 border border-[color:hsl(var(--primary))]/20 hover:bg-[color:hsl(var(--primary))]/10`}
+        >
+            <p className="text-xs font-bold text-[color:hsl(var(--foreground))] leading-tight line-clamp-2 mb-1.5">
+                {plan.meal_details?.name}
+            </p>
+            <span className="text-[9px] font-medium bg-[color:hsl(var(--background))] text-[color:hsl(var(--muted-foreground))] px-1.5 py-0.5 rounded border border-[color:hsl(var(--border))]">
+                {plan.target_servings} rac.
+            </span>
+        </button>
+    );
+};
+
 export const WeeklyPlanner = () => {
     const { weekDays, nextWeek, prevWeek, goToToday, startDate, endDate, format, es } = useWeeklyCalendar();
     const { activeGroup } = useAuth();
@@ -117,44 +161,6 @@ export const WeeklyPlanner = () => {
         }
     };
 
-    // --- TARJETA DE PLAN ---
-    const PlanCard = ({ plan }) => {
-        if (plan.is_eating_out) {
-            return (
-                <div
-                    onClick={() => setEditingPlan(plan)}
-                    className="bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900/60 rounded-xl p-2.5 cursor-pointer hover:shadow-md transition-all group/card w-full"
-                >
-                    <div className="flex items-center gap-1.5 mb-1 text-orange-600/80 dark:text-orange-400/90">
-                        <BuildingStorefrontIcon className="w-3.5 h-3.5" />
-                        <span className="text-[9px] font-black uppercase tracking-wider">Fuera</span>
-                    </div>
-                    <p className="text-xs font-bold text-[color:hsl(var(--foreground))] leading-tight line-clamp-2">
-                        {plan.custom_name}
-                    </p>
-                </div>
-            );
-        }
-
-        return (
-            <div
-                onClick={() => setEditingPlan(plan)}
-                className="bg-[color:hsl(var(--primary))]/5 border border-[color:hsl(var(--primary))]/20 rounded-xl p-2.5 cursor-pointer hover:shadow-md hover:bg-[color:hsl(var(--primary))]/10 transition-all w-full"
-            >
-                <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-bold text-[color:hsl(var(--foreground))] leading-tight line-clamp-2 mb-1.5">
-                        {plan.meal_details?.name}
-                    </p>
-                </div>
-                <div>
-                    <span className="text-[9px] font-medium bg-[color:hsl(var(--background))] text-[color:hsl(var(--muted-foreground))] px-1.5 py-0.5 rounded border border-[color:hsl(var(--border))]">
-                        {plan.target_servings} rac.
-                    </span>
-                </div>
-            </div>
-        );
-    };
-
     return (
         <>
             <div className={`card border-[color:hsl(var(--border))] shadow-sm bg-[color:hsl(var(--card))] overflow-hidden flex flex-col transition-opacity ${loading ? 'opacity-60' : ''}`}>
@@ -220,7 +226,7 @@ export const WeeklyPlanner = () => {
                                     <div className="space-y-3">
                                         {slotPlans.length > 0 ? (
                                             slotPlans.map(plan => (
-                                                <PlanCard key={plan.id} plan={plan} />
+                                                <PlanCard key={plan.id} plan={plan} onEditar={setEditingPlan} />
                                             ))
                                         ) : (
                                             <button
@@ -285,7 +291,7 @@ export const WeeklyPlanner = () => {
                                             <div key={`${day}-${slot.key}`} className="min-h-[140px] border-b border-[color:hsl(var(--border))] p-2 flex flex-col gap-2 group relative hover:bg-[color:hsl(var(--muted))]/30 transition-colors">
                                                 {slotPlans.map(plan => (
                                                     <div key={plan.id} className="w-full">
-                                                        <PlanCard plan={plan} />
+                                                        <PlanCard plan={plan} onEditar={setEditingPlan} />
                                                     </div>
                                                 ))}
                                                 <button

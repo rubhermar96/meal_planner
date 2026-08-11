@@ -1,4 +1,9 @@
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.encoding import DjangoUnicodeDecodeError, force_str
+from django.utils.http import urlsafe_base64_decode
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 from .models import PlanningGroup, GroupInvitation
@@ -14,14 +19,28 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = User
         fields = ('username', 'password', 'email', 'first_name', 'last_name')
 
+    def validate_password(self, value):
+        # Las reglas de AUTH_PASSWORD_VALIDATORS estaban configuradas pero no se
+        # aplicaban al registro: se podía crear una cuenta con "1234".
+        validate_password(value)
+        return value
+
     def create(self, validated_data):
-        user = User.objects.create_user(
-            username=validated_data['username'],
-            email=validated_data['email'],
-            password=validated_data['password'],
-            first_name=validated_data.get('first_name', ''),
-            last_name=validated_data.get('last_name', '')
-        )
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=validated_data['username'],
+                email=validated_data['email'],
+                password=validated_data['password'],
+                first_name=validated_data.get('first_name', ''),
+                last_name=validated_data.get('last_name', '')
+            )
+
+            # Grupo personal desde el minuto uno: sin él, quien acababa de
+            # registrarse aterrizaba en un planificador que no funcionaba hasta
+            # descubrir que primero tenía que crearse un grupo a mano.
+            grupo = PlanningGroup.objects.create(name='Mi cocina')
+            grupo.members.add(user)
+
         return user
 
 class UserSerializer(serializers.ModelSerializer):
@@ -45,7 +64,7 @@ class PlanningGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlanningGroup
         fields = ['id', 'name', 'members', 'members_names', 'members_detail',
-                  'planning_config', 'created_at']
+                  'created_at']
         read_only_fields = ['members', 'created_at']
 
 
@@ -59,3 +78,47 @@ class GroupInvitationSerializer(serializers.ModelSerializer):
         fields = ['id', 'group', 'group_name', 'invited_user', 'invited_user_name',
                   'invited_by', 'invited_by_name', 'status', 'created_at']
         read_only_fields = fields
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Solicitud de restablecimiento: se pide el email de la cuenta."""
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """
+    Confirmación con el enlace recibido por correo.
+
+    uid y token vienen del enlace; el token lo genera Django y caduca solo
+    (depende de la fecha del último inicio de sesión y de la contraseña
+    actual, así que deja de valer en cuanto se usa).
+    """
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_new_password(self, value):
+        validate_password(value)
+        return value
+
+    def validate(self, data):
+        try:
+            user_id = force_str(urlsafe_base64_decode(data['uid']))
+            user = User.objects.get(pk=user_id)
+        except (User.DoesNotExist, ValueError, TypeError, DjangoUnicodeDecodeError):
+            raise serializers.ValidationError(
+                "El enlace no es válido. Pide uno nuevo."
+            )
+
+        if not default_token_generator.check_token(user, data['token']):
+            raise serializers.ValidationError(
+                "El enlace ha caducado o ya se ha usado. Pide uno nuevo."
+            )
+
+        data['user'] = user
+        return data
+
+    def save(self):
+        user = self.validated_data['user']
+        user.set_password(self.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        return user

@@ -86,7 +86,6 @@ export const CreateRecipePage = () => {
             const payload = {
                 name,
                 base_servings: parseInt(baseServings),
-                meal_type: "HOME",
                 ingredients: ingredientsPayload,
                 instructions: instructions
             };

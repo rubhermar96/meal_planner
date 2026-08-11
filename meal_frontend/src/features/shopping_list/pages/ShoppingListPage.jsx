@@ -219,8 +219,20 @@ export const ShoppingListPage = () => {
                         {shoppingList.items.map((item) => (
                             <div
                                 key={item.id}
+                                role="checkbox"
+                                aria-checked={item.is_purchased}
+                                tabIndex={0}
                                 onClick={() => toggleItem(item.id, item.is_purchased)}
-                                className={`group flex items-center justify-between p-4 rounded-xl cursor-pointer transition-all duration-200 select-none border border-transparent
+                                onKeyDown={(e) => {
+                                    // Con div suelto no funcionaban ni el tabulador
+                                    // ni Enter, y un lector de pantalla no la
+                                    // anunciaba como algo pulsable.
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        toggleItem(item.id, item.is_purchased);
+                                    }
+                                }}
+                                className={`group flex items-center justify-between p-4 rounded-xl cursor-pointer transition-all duration-200 select-none border border-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:hsl(var(--ring))]
                                     ${item.is_purchased
                                         ? 'text-[color:hsl(var(--muted-foreground))] opacity-50 bg-[color:hsl(var(--muted))]/20'
                                         : 'hover:bg-[color:hsl(var(--card))] hover:shadow-sm hover:border-[color:hsl(var(--border))]'

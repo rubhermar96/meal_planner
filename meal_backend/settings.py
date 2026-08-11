@@ -180,6 +180,26 @@ CORS_ALLOWED_ORIGINS = env_list(
 )
 CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
 
+# Dirección del frontend: se usa para construir el enlace de restablecer
+# contraseña que se manda por correo.
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173')
+
+
+# --- Correo ---
+# En desarrollo los correos salen por la consola, así que se puede probar el
+# restablecimiento de contraseña sin configurar ningún servidor SMTP.
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.console.EmailBackend' if DEBUG
+    else 'django.core.mail.backends.smtp.EmailBackend',
+)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'MealPlanner <no-reply@localhost>')
+
 
 # --- Seguridad de transporte ---
 # Detrás de nginx/Traefik hace falta confiar en la cabecera del proxy para que
@@ -213,6 +233,16 @@ REST_FRAMEWORK = {
     # holgado para que las pantallas actuales sigan funcionando de una tacada.
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 100,
+    # Freno a la fuerza bruta contra el login y a los correos masivos de
+    # restablecimiento. Sin esto se podían probar contraseñas sin límite.
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.ScopedRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'login': os.environ.get('THROTTLE_LOGIN', '10/min'),
+        'password_reset': os.environ.get('THROTTLE_PASSWORD_RESET', '5/hour'),
+        'register': os.environ.get('THROTTLE_REGISTER', '10/hour'),
+    },
 }
 
 # Configuración básica de JWT

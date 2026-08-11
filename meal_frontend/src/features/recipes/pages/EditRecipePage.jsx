@@ -31,6 +31,7 @@ export const EditRecipePage = () => {
     const [currentImageUrl, setCurrentImageUrl] = useState(null);
     const [previewImage, setPreviewImage] = useState(null);
     const [newImageBase64, setNewImageBase64] = useState(null);
+    const [imagenEliminada, setImagenEliminada] = useState(false);
 
     // 1. CARGAR DATOS
     useEffect(() => {
@@ -87,6 +88,7 @@ export const EditRecipePage = () => {
             // Se comprime en el navegador: subir la foto original del móvil
             // significaba mandar más de 10 MB en base64.
             setNewImageBase64(await comprimirImagen(file));
+            setImagenEliminada(false);
         } catch (error) {
             console.error('No se pudo procesar la imagen', error);
             toast.error('No se pudo procesar la imagen. Prueba con otra.');
@@ -112,13 +114,15 @@ export const EditRecipePage = () => {
             const payload = {
                 name,
                 base_servings: parseInt(baseServings),
-                meal_type: "HOME",
                 ingredients: ingredientsPayload,
                 instructions: instructions,
             };
 
             if (newImageBase64) {
                 payload.image = newImageBase64;
+            } else if (imagenEliminada) {
+                // null explícito: el serializer lo distingue de "no la toques".
+                payload.image = null;
             }
 
             await api.put(`meals/${id}/`, payload);
@@ -196,7 +200,7 @@ export const EditRecipePage = () => {
                 <div className="relative group">
                     <div className="aspect-video w-full rounded-3xl overflow-hidden bg-[color:hsl(var(--muted))]/30 border-2 border-dashed border-[color:hsl(var(--border))] relative flex items-center justify-center transition-all group-hover:border-[color:hsl(var(--primary))]">
 
-                        {(previewImage || currentImageUrl) ? (
+                        {(previewImage || (currentImageUrl && !imagenEliminada)) ? (
                             <>
                                 <img
                                     src={previewImage || currentImageUrl}
@@ -223,6 +227,22 @@ export const EditRecipePage = () => {
                             onChange={handleImageChange}
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         />
+
+                        {/* Encima del input de fichero para poder pulsarlo */}
+                        {(previewImage || (currentImageUrl && !imagenEliminada)) && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPreviewImage(null);
+                                    setNewImageBase64(null);
+                                    setImagenEliminada(true);
+                                }}
+                                title="Quitar la foto"
+                                className="absolute top-3 right-3 z-10 p-2 rounded-full bg-black/60 text-white hover:bg-red-600 transition-colors cursor-pointer backdrop-blur-sm"
+                            >
+                                <TrashIcon className="w-5 h-5" />
+                            </button>
+                        )}
                     </div>
                 </div>
 
