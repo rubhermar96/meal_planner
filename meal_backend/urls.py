@@ -3,7 +3,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from recipes.views import MealViewSet, IngredientViewSet, MediaProxyView
 from planner.views import DailyPlanViewSet, ShoppingListViewSet, ShoppingListItemViewSet
-from users.views import RegisterView, UserViewSet, PlanningGroupViewSet
+from users.views import RegisterView, UserViewSet, PlanningGroupViewSet, GroupInvitationViewSet
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
@@ -18,6 +18,7 @@ router.register(r'shopping-lists', ShoppingListViewSet)
 router.register(r'shopping-list-items', ShoppingListItemViewSet)
 router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
+router.register(r'invitations', GroupInvitationViewSet, basename='invitation')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

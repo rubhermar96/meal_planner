@@ -219,3 +219,50 @@ class MealApiTests(APITestCase):
         }, format='json')
         self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Meal.objects.get(name='Arroz blanco').user, self.extranyo)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class RecetasDelGrupoTests(APITestCase):
+    def setUp(self):
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.companyero = User.objects.create_user('companyero', 'c@correo.com', 'ClaveSegura123')
+        self.extranyo = User.objects.create_user('extranyo', 'e@correo.com', 'ClaveSegura123')
+
+        grupo = PlanningGroup.objects.create(name='Piso compartido')
+        grupo.members.add(self.yo, self.companyero)
+
+        self.mi_receta = Meal.objects.create(name='Mi tortilla', user=self.yo, base_servings=2)
+        self.suya = Meal.objects.create(name='Su lasaña', user=self.companyero, base_servings=4)
+        self.ajena = Meal.objects.create(name='Receta de fuera', user=self.extranyo, base_servings=2)
+
+        self.client.force_authenticate(user=self.yo)
+
+    def test_el_listado_incluye_las_recetas_de_mi_grupo(self):
+        nombres = {m['name'] for m in resultados(self.client.get('/api/meals/'))}
+        self.assertEqual(nombres, {'Mi tortilla', 'Su lasaña'})
+
+    def test_scope_mine_devuelve_solo_las_mias(self):
+        nombres = {m['name'] for m in resultados(self.client.get('/api/meals/?scope=mine'))}
+        self.assertEqual(nombres, {'Mi tortilla'})
+
+    def test_no_se_ven_las_recetas_de_quien_no_comparte_grupo(self):
+        respuesta = self.client.get(f'/api/meals/{self.ajena.id}/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_se_ve_el_detalle_de_la_receta_de_un_companyero(self):
+        respuesta = self.client.get(f'/api/meals/{self.suya.id}/')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(respuesta.json()['owner_name'], 'companyero')
+
+    def test_ver_una_receta_del_grupo_no_permite_editarla(self):
+        respuesta = self.client.patch(
+            f'/api/meals/{self.suya.id}/', {'name': 'Se la cambio'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.suya.refresh_from_db()
+        self.assertEqual(self.suya.name, 'Su lasaña')
+
+    def test_ver_una_receta_del_grupo_no_permite_borrarla(self):
+        respuesta = self.client.delete(f'/api/meals/{self.suya.id}/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Meal.objects.filter(pk=self.suya.pk).exists())

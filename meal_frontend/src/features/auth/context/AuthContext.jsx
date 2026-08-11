@@ -74,6 +74,11 @@ export const AuthProvider = ({ children }) => {
         const userData = { username };
         localStorage.setItem('user_data', JSON.stringify(userData));
 
+        // El grupo activo se guardaba en una clave común, así que si en este
+        // navegador había entrado otra persona, la siguiente heredaba su grupo.
+        setActiveGroup(null);
+        localStorage.removeItem('active_group');
+
         // Decodificamos para tener datos del usuario
         // const decoded = jwtDecode(response.data.access); // No strictly needed just for username if we have it from input
         setUser(userData);
@@ -102,6 +107,17 @@ export const AuthProvider = ({ children }) => {
 
     const selectGroup = (group) => {
         setActiveGroup(group);
+
+        // group puede ser null cuando el usuario sale de su último grupo: en ese
+        // caso hay que limpiar, no guardar la cadena "null".
+        if (!group) {
+            localStorage.removeItem('active_group');
+            if (user?.username) {
+                localStorage.removeItem(`preference_active_group_${user.username}`);
+            }
+            return;
+        }
+
         localStorage.setItem('active_group', JSON.stringify(group));
 
         // SAVE USER PREFERENCE

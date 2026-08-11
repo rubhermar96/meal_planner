@@ -1,12 +1,17 @@
-from rest_framework import viewsets, permissions
+from rest_framework import viewsets, permissions, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import generics
 from django.contrib.auth.models import User
+from django.db.models import Q
 from rest_framework.permissions import AllowAny
-from .serializers import RegisterSerializer, UserSerializer, PlanningGroupSerializer
-from django.shortcuts import get_object_or_404
-from .models import PlanningGroup
+from .serializers import (
+    RegisterSerializer,
+    UserSerializer,
+    PlanningGroupSerializer,
+    GroupInvitationSerializer,
+)
+from .models import PlanningGroup, GroupInvitation
 
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
@@ -55,24 +60,102 @@ class PlanningGroupViewSet(viewsets.ModelViewSet):
         group.members.add(self.request.user)
 
     @action(detail=True, methods=['post'])
-    def add_member(self, request, pk=None):
+    def invite(self, request, pk=None):
         """
-        Añadir un usuario al grupo mediante su username o email.
+        Invitar a un usuario al grupo por nombre de usuario o email.
+
+        Crea una invitación pendiente: la persona decide si entra. Antes se la
+        añadía directamente y se le mostraba "Invitación enviada", que no era
+        lo que pasaba.
         """
         group = self.get_object()
-        username_or_email = request.data.get('username')
+        username_or_email = (request.data.get('username') or '').strip()
 
         if not username_or_email:
             return Response({"error": "Debes indicar un usuario"}, status=400)
 
         # Buscamos por username O email
-        try:
-            user_to_add = User.objects.get(username=username_or_email)
-        except User.DoesNotExist:
-            try:
-                user_to_add = User.objects.get(email=username_or_email)
-            except User.DoesNotExist:
-                return Response({"error": "Usuario no encontrado"}, status=404)
+        user_to_invite = User.objects.filter(
+            Q(username__iexact=username_or_email) | Q(email__iexact=username_or_email)
+        ).first()
 
-        group.members.add(user_to_add)
-        return Response({"status": f"{user_to_add.username} añadido al grupo"})
+        if user_to_invite is None:
+            return Response({"error": "Usuario no encontrado"}, status=404)
+
+        if group.members.filter(pk=user_to_invite.pk).exists():
+            return Response({"error": "Esa persona ya está en el grupo"}, status=400)
+
+        invitacion, creada = GroupInvitation.objects.get_or_create(
+            group=group,
+            invited_user=user_to_invite,
+            status=GroupInvitation.PENDIENTE,
+            defaults={'invited_by': request.user},
+        )
+
+        if not creada:
+            return Response({"error": "Esa persona ya tiene una invitación pendiente"}, status=400)
+
+        return Response(
+            {"status": f"Invitación enviada a {user_to_invite.username}",
+             "invitation": GroupInvitationSerializer(invitacion).data},
+            status=201,
+        )
+
+    @action(detail=True, methods=['post'])
+    def leave(self, request, pk=None):
+        """Salir del grupo. Si era el último miembro, el grupo se elimina."""
+        group = self.get_object()
+        group.members.remove(request.user)
+
+        if not group.members.exists():
+            # Un grupo sin miembros es inalcanzable para siempre: se borra junto
+            # con sus planes y listas en lugar de quedar como datos huérfanos.
+            group.delete()
+            return Response({"status": "Has salido del grupo y se ha eliminado por quedarse vacío"})
+
+        return Response({"status": "Has salido del grupo"})
+
+    @action(detail=True, methods=['post'])
+    def remove_member(self, request, pk=None):
+        """Quitar a otro miembro del grupo."""
+        group = self.get_object()
+        user_id = request.data.get('user_id')
+
+        member = group.members.filter(pk=user_id).first()
+        if member is None:
+            return Response({"error": "Esa persona no está en el grupo"}, status=404)
+
+        if member == request.user:
+            return Response({"error": "Para salir tú, usa la opción de salir del grupo"}, status=400)
+
+        group.members.remove(member)
+        return Response({"status": f"{member.username} ya no está en el grupo"})
+
+
+class GroupInvitationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """
+    Invitaciones que ha recibido el usuario. Solo se listan y se responden:
+    crearlas es cosa de /api/groups/<id>/invite/.
+    """
+    serializer_class = GroupInvitationSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return (
+            GroupInvitation.objects
+            .filter(invited_user=self.request.user, status=GroupInvitation.PENDIENTE)
+            .select_related('group', 'invited_by')
+        )
+
+    @action(detail=True, methods=['post'])
+    def accept(self, request, pk=None):
+        invitacion = self.get_object()
+        invitacion.aceptar()
+        return Response({"status": f"Te has unido a {invitacion.group.name}",
+                         "group": PlanningGroupSerializer(invitacion.group).data})
+
+    @action(detail=True, methods=['post'])
+    def reject(self, request, pk=None):
+        invitacion = self.get_object()
+        invitacion.rechazar()
+        return Response({"status": "Invitación rechazada"})

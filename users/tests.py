@@ -11,7 +11,7 @@ from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import PlanningGroup
+from .models import PlanningGroup, GroupInvitation
 
 
 def resultados(respuesta):
@@ -61,6 +61,16 @@ class UserApiTests(APITestCase):
         self.atacante.refresh_from_db()
         self.assertEqual(self.atacante.first_name, 'Nuevo')
 
+    def test_ya_no_existe_add_member(self):
+        # La ruta antigua metía a la persona en el grupo sin preguntarle.
+        grupo = PlanningGroup.objects.create(name='Mi grupo')
+        grupo.members.add(self.atacante)
+        respuesta = self.client.post(
+            f'/api/groups/{grupo.id}/add_member/', {'username': 'victima'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(grupo.members.filter(pk=self.victima.pk).exists())
+
     def test_los_grupos_solo_se_ven_si_eres_miembro(self):
         grupo_ajeno = PlanningGroup.objects.create(name='Familia de victima')
         grupo_ajeno.members.add(self.victima)
@@ -71,3 +81,146 @@ class UserApiTests(APITestCase):
 
         detalle = self.client.get(f'/api/groups/{grupo_ajeno.id}/')
         self.assertEqual(detalle.status_code, status.HTTP_404_NOT_FOUND)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class InvitacionesTests(APITestCase):
+    def setUp(self):
+        self.anfitrion = User.objects.create_user('anfitrion', 'a@correo.com', 'ClaveSegura123')
+        self.invitado = User.objects.create_user('invitado', 'i@correo.com', 'ClaveSegura123')
+        self.extranyo = User.objects.create_user('extranyo', 'e@correo.com', 'ClaveSegura123')
+
+        self.grupo = PlanningGroup.objects.create(name='Piso compartido')
+        self.grupo.members.add(self.anfitrion)
+
+        self.client.force_authenticate(user=self.anfitrion)
+
+    def _invitar(self, quien='invitado'):
+        return self.client.post(
+            f'/api/groups/{self.grupo.id}/invite/', {'username': quien}, format='json'
+        )
+
+    def test_invitar_no_mete_a_nadie_en_el_grupo_todavia(self):
+        respuesta = self._invitar()
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(self.grupo.members.filter(pk=self.invitado.pk).exists())
+        self.assertEqual(
+            GroupInvitation.objects.get().status, GroupInvitation.PENDIENTE
+        )
+
+    def test_se_puede_invitar_por_email(self):
+        respuesta = self._invitar('i@correo.com')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+
+    def test_no_se_puede_invitar_a_un_grupo_ajeno(self):
+        self.client.force_authenticate(user=self.extranyo)
+        respuesta = self._invitar()
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(GroupInvitation.objects.exists())
+
+    def test_no_se_acumulan_invitaciones_pendientes(self):
+        self._invitar()
+        respuesta = self._invitar()
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(GroupInvitation.objects.count(), 1)
+
+    def test_no_se_invita_a_quien_ya_es_miembro(self):
+        self.grupo.members.add(self.invitado)
+        respuesta = self._invitar()
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_usuario_inexistente_da_404(self):
+        respuesta = self._invitar('nadie')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_solo_veo_mis_invitaciones_pendientes(self):
+        self._invitar()
+        # El anfitrión no ve la invitación que ha enviado, la ve el invitado
+        self.assertEqual(resultados(self.client.get('/api/invitations/')), [])
+
+        self.client.force_authenticate(user=self.invitado)
+        mias = resultados(self.client.get('/api/invitations/'))
+        self.assertEqual(len(mias), 1)
+        self.assertEqual(mias[0]['group_name'], 'Piso compartido')
+        self.assertEqual(mias[0]['invited_by_name'], 'anfitrion')
+
+    def test_aceptar_entra_en_el_grupo(self):
+        self._invitar()
+        invitacion = GroupInvitation.objects.get()
+
+        self.client.force_authenticate(user=self.invitado)
+        respuesta = self.client.post(f'/api/invitations/{invitacion.id}/accept/')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+
+        self.assertTrue(self.grupo.members.filter(pk=self.invitado.pk).exists())
+        invitacion.refresh_from_db()
+        self.assertEqual(invitacion.status, GroupInvitation.ACEPTADA)
+        # Ya respondida, desaparece de las pendientes
+        self.assertEqual(resultados(self.client.get('/api/invitations/')), [])
+
+    def test_rechazar_no_entra_en_el_grupo(self):
+        self._invitar()
+        invitacion = GroupInvitation.objects.get()
+
+        self.client.force_authenticate(user=self.invitado)
+        self.client.post(f'/api/invitations/{invitacion.id}/reject/')
+
+        self.assertFalse(self.grupo.members.filter(pk=self.invitado.pk).exists())
+        invitacion.refresh_from_db()
+        self.assertEqual(invitacion.status, GroupInvitation.RECHAZADA)
+
+    def test_nadie_puede_aceptar_la_invitacion_de_otro(self):
+        self._invitar()
+        invitacion = GroupInvitation.objects.get()
+
+        self.client.force_authenticate(user=self.extranyo)
+        respuesta = self.client.post(f'/api/invitations/{invitacion.id}/accept/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(self.grupo.members.filter(pk=self.extranyo.pk).exists())
+
+    def test_tras_rechazar_se_puede_volver_a_invitar(self):
+        self._invitar()
+        GroupInvitation.objects.get().rechazar()
+        respuesta = self._invitar()
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class SalirDelGrupoTests(APITestCase):
+    def setUp(self):
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.companyero = User.objects.create_user('companyero', 'c@correo.com', 'ClaveSegura123')
+
+        self.grupo = PlanningGroup.objects.create(name='Piso compartido')
+        self.grupo.members.add(self.yo, self.companyero)
+
+        self.client.force_authenticate(user=self.yo)
+
+    def test_salir_del_grupo(self):
+        respuesta = self.client.post(f'/api/groups/{self.grupo.id}/leave/')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertFalse(self.grupo.members.filter(pk=self.yo.pk).exists())
+        # El grupo sigue existiendo porque queda alguien dentro
+        self.assertTrue(PlanningGroup.objects.filter(pk=self.grupo.pk).exists())
+
+    def test_si_sale_el_ultimo_miembro_el_grupo_se_elimina(self):
+        self.grupo.members.remove(self.companyero)
+        self.client.post(f'/api/groups/{self.grupo.id}/leave/')
+        self.assertFalse(PlanningGroup.objects.filter(pk=self.grupo.pk).exists())
+
+    def test_quitar_a_otro_miembro(self):
+        respuesta = self.client.post(
+            f'/api/groups/{self.grupo.id}/remove_member/',
+            {'user_id': self.companyero.id}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertFalse(self.grupo.members.filter(pk=self.companyero.pk).exists())
+
+    def test_no_se_puede_tocar_un_grupo_del_que_no_soy_miembro(self):
+        ajeno = PlanningGroup.objects.create(name='Casa ajena')
+        ajeno.members.add(self.companyero)
+        for ruta in ['leave', 'remove_member']:
+            with self.subTest(ruta=ruta):
+                respuesta = self.client.post(f'/api/groups/{ajeno.id}/{ruta}/', {}, format='json')
+                self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(ajeno.members.filter(pk=self.companyero.pk).exists())

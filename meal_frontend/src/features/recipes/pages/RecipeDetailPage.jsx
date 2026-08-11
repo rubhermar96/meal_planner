@@ -13,7 +13,8 @@ import {
     MinusIcon,
     PlusIcon,
     SparklesIcon,
-    ClockIcon
+    ClockIcon,
+    BookmarkIcon
 } from '@heroicons/react/24/outline';
 
 // La librería de PDF solo se descarga cuando se pulsa el botón.
@@ -26,6 +27,7 @@ export const RecipeDetailPage = () => {
 
     const [recipe, setRecipe] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [guardando, setGuardando] = useState(false);
 
     // ESTADO NUEVO: Raciones que el usuario quiere calcular
     const [currentServings, setCurrentServings] = useState(0);
@@ -46,6 +48,23 @@ export const RecipeDetailPage = () => {
         };
         fetchRecipe();
     }, [id, navigate]);
+
+    // Copia a tu biblioteca la receta de un compañero de grupo.
+    const guardarEnMiBiblioteca = async () => {
+        setGuardando(true);
+        try {
+            const res = await api.post(`meals/${recipe.id}/import_recipe/`);
+            if (res.data.new_id) {
+                navigate(`/recipes/${res.data.new_id}`);
+            } else {
+                setRecipe({ ...recipe, is_saved_by_user: true });
+            }
+        } catch (error) {
+            alert(error.response?.data?.error ?? 'No se pudo guardar la receta');
+        } finally {
+            setGuardando(false);
+        }
+    };
 
     // --- LÓGICA DE LA CALCULADORA ---
     const increaseServings = () => setCurrentServings(prev => prev + 1);
@@ -170,6 +189,17 @@ export const RecipeDetailPage = () => {
                         etiqueta="PDF"
                         className="btn-secondary shadow-sm cursor-pointer"
                     />
+
+                    {!isOwner && (
+                        <button
+                            onClick={guardarEnMiBiblioteca}
+                            disabled={recipe.is_saved_by_user || guardando}
+                            className="btn-primary shadow-lg shadow-pink-500/20 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                            <BookmarkIcon className="w-5 h-5 mr-2" />
+                            {recipe.is_saved_by_user ? 'Ya está en tus recetas' : 'Guardar en mis recetas'}
+                        </button>
+                    )}
 
                     {isOwner && (
                         <>

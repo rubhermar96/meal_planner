@@ -58,9 +58,27 @@ class MealViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if not user.is_authenticated:
             return Meal.objects.none()
-        # Solo mis recetas. El prefetch evita una consulta por receta (y otra
-        # por ingrediente) al serializar la lista completa.
-        return Meal.objects.filter(user=user).prefetch_related('ingredients__ingredient')
+
+        # El prefetch evita una consulta por receta (y otra por ingrediente)
+        # al serializar la lista completa.
+        propias = Meal.objects.filter(user=user).prefetch_related('ingredients__ingredient')
+
+        # Editar o borrar sigue estando limitado a las recetas propias: las de
+        # los compañeros se ven y se copian, pero no se tocan.
+        if self.request.method not in SAFE_METHODS:
+            return propias
+
+        # ?scope=mine para la pestaña "Solo mías"
+        if self.request.query_params.get('scope') == 'mine':
+            return propias
+
+        # Por defecto, las mías y las de quienes comparten grupo conmigo.
+        return (
+            Meal.objects
+            .filter(Q(user=user) | Q(user__planning_groups__members=user))
+            .distinct()
+            .prefetch_related('ingredients__ingredient')
+        )
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)

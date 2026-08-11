@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import api, { listaDe } from '../../../api/axios';
 import { useAuth } from '../../auth/context/AuthContext';
 import {
@@ -6,11 +6,14 @@ import {
     PlusIcon,
     CheckCircleIcon,
     SparklesIcon,
-    PaperAirplaneIcon
+    PaperAirplaneIcon,
+    EnvelopeIcon,
+    XMarkIcon,
+    ArrowRightOnRectangleIcon
 } from '@heroicons/react/24/outline';
 
 // --- SUB-COMPONENTE: Tarjeta de Grupo Individual ---
-const GroupCard = ({ group, isActive, onSelect, onInvite }) => {
+const GroupCard = ({ group, isActive, usuarioActual, onSelect, onInvite, onLeave, onRemoveMember }) => {
     const [inviteInput, setInviteInput] = useState("");
 
     const handleInviteSubmit = (e) => {
@@ -20,9 +23,10 @@ const GroupCard = ({ group, isActive, onSelect, onInvite }) => {
         setInviteInput("");
     };
 
+    const miembros = group.members_detail ?? [];
     const maxVisible = 4;
-    const visibleMembers = group.members_names.slice(0, maxVisible);
-    const remainingCount = group.members_names.length - maxVisible;
+    const visibleMembers = miembros.slice(0, maxVisible);
+    const remainingCount = miembros.length - maxVisible;
 
     return (
         <div className={`card flex flex-col h-full transition-all duration-300 ${isActive
@@ -60,22 +64,36 @@ const GroupCard = ({ group, isActive, onSelect, onInvite }) => {
                 <p className="text-[10px] font-bold text-[color:hsl(var(--muted-foreground))] uppercase tracking-wider mb-2">
                     Miembros
                 </p>
-                <div className="flex items-center -space-x-2 overflow-hidden py-1">
-                    {visibleMembers.map((member, i) => (
-                        <div
-                            key={i}
-                            // CAMBIO AQUÍ: bg-gray-200 para contraste claro
-                            className="inline-flex items-center justify-center w-8 h-8 rounded-full ring-2 ring-[color:hsl(var(--card))] bg-gray-200 dark:bg-gray-700 text-[10px] font-bold text-gray-700 dark:text-gray-200 uppercase shadow-sm cursor-default"
-                            title={member}
-                        >
-                            {member.charAt(0)}
-                        </div>
-                    ))}
+                <div className="flex flex-wrap items-center gap-2 py-1">
+                    {visibleMembers.map((member) => {
+                        const soyYo = member.username === usuarioActual;
+                        return (
+                            <span
+                                key={member.id}
+                                className="group/miembro inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-[color:hsl(var(--muted))] text-xs font-medium text-[color:hsl(var(--foreground))]"
+                                title={member.username}
+                            >
+                                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[color:hsl(var(--secondary))] text-[10px] font-bold text-[color:hsl(var(--secondary-foreground))] uppercase">
+                                    {member.username.charAt(0)}
+                                </span>
+                                {soyYo ? 'Tú' : member.username}
+                                {!soyYo && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onRemoveMember(group, member)}
+                                        className="opacity-0 group-hover/miembro:opacity-100 transition-opacity text-[color:hsl(var(--muted-foreground))] hover:text-red-500 cursor-pointer"
+                                        title={`Quitar a ${member.username} del grupo`}
+                                    >
+                                        <XMarkIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
+                            </span>
+                        );
+                    })}
                     {remainingCount > 0 && (
-                        // CAMBIO AQUÍ: bg-gray-300 para el contador
-                        <div className="inline-flex items-center justify-center w-8 h-8 rounded-full ring-2 ring-[color:hsl(var(--card))] bg-gray-300 dark:bg-gray-600 text-[10px] font-bold text-gray-800 dark:text-gray-200">
-                            +{remainingCount}
-                        </div>
+                        <span className="text-xs font-medium text-[color:hsl(var(--muted-foreground))]">
+                            +{remainingCount} más
+                        </span>
                     )}
                 </div>
             </div>
@@ -93,11 +111,20 @@ const GroupCard = ({ group, isActive, onSelect, onInvite }) => {
                     <button
                         type="submit"
                         disabled={!inviteInput}
-                        className="p-2 bg-[color:hsl(var(--primary))] text-white rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity"
+                        className="p-2 bg-[color:hsl(var(--primary))] text-white rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+                        title="Enviar invitación"
                     >
                         <PaperAirplaneIcon className="w-4 h-4" />
                     </button>
                 </form>
+
+                <button
+                    type="button"
+                    onClick={() => onLeave(group)}
+                    className="mt-3 w-full text-xs font-medium text-[color:hsl(var(--muted-foreground))] hover:text-red-500 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                    <ArrowRightOnRectangleIcon className="w-4 h-4" /> Salir del grupo
+                </button>
             </div>
         </div>
     );
@@ -105,29 +132,42 @@ const GroupCard = ({ group, isActive, onSelect, onInvite }) => {
 
 // --- COMPONENTE PRINCIPAL ---
 export const GroupsPage = () => {
-    const { selectGroup, activeGroup } = useAuth();
+    const { user, selectGroup, activeGroup } = useAuth();
     const [groups, setGroups] = useState([]);
+    const [invitaciones, setInvitaciones] = useState([]);
     const [newGroupName, setNewGroupName] = useState('');
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        loadGroups();
-    }, []);
-
-    const loadGroups = async () => {
+    const cargarTodo = useCallback(async () => {
         try {
-            const res = await api.get('groups/');
-            const grupos = listaDe(res);
+            const [resGrupos, resInvitaciones] = await Promise.all([
+                api.get('groups/'),
+                api.get('invitations/'),
+            ]);
+            const grupos = listaDe(resGrupos);
             setGroups(grupos);
-            if (!activeGroup && grupos.length > 0) {
-                selectGroup(grupos[0]);
+            setInvitaciones(listaDe(resInvitaciones));
+
+            // El grupo activo vive en localStorage, así que puede apuntar a uno
+            // que ya no existe o del que hemos salido. Se reconcilia con lo que
+            // dice el servidor en vez de mostrar un grupo fantasma.
+            const activoSigueSiendoValido = grupos.some(g => g.id === activeGroup?.id);
+            if (!activoSigueSiendoValido) {
+                selectGroup(grupos[0] ?? null);
             }
         } catch (error) {
             console.error(error);
         } finally {
             setLoading(false);
         }
-    };
+        // activeGroup/selectGroup solo se usan para elegir uno por defecto la
+        // primera vez; incluirlos recargaría la página a cada cambio de grupo.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+        cargarTodo();
+    }, [cargarTodo]);
 
     const createGroup = async (e) => {
         e.preventDefault();
@@ -138,17 +178,49 @@ export const GroupsPage = () => {
             selectGroup(res.data);
             setNewGroupName('');
         } catch (error) {
-            alert('Error creando grupo');
+            alert(error.response?.data?.name?.[0] ?? 'Error creando grupo');
         }
     };
 
     const handleInvite = async (groupId, username) => {
         try {
-            await api.post(`groups/${groupId}/add_member/`, { username });
-            alert('Invitación enviada correctamente');
-            loadGroups();
+            // Ahora crea una invitación pendiente: la persona decide si entra.
+            const res = await api.post(`groups/${groupId}/invite/`, { username });
+            alert(res.data.status);
         } catch (error) {
-            alert('Error: Usuario no encontrado');
+            alert(error.response?.data?.error ?? 'No se pudo enviar la invitación');
+        }
+    };
+
+    const responderInvitacion = async (invitacion, respuesta) => {
+        try {
+            await api.post(`invitations/${invitacion.id}/${respuesta}/`);
+            setInvitaciones(previas => previas.filter(i => i.id !== invitacion.id));
+            if (respuesta === 'accept') cargarTodo();
+        } catch (error) {
+            alert(error.response?.data?.error ?? 'No se pudo responder a la invitación');
+        }
+    };
+
+    const salirDelGrupo = async (group) => {
+        if (!confirm(`¿Seguro que quieres salir de "${group.name}"?`)) return;
+        try {
+            const res = await api.post(`groups/${group.id}/leave/`);
+            alert(res.data.status);
+            if (activeGroup?.id === group.id) selectGroup(null);
+            cargarTodo();
+        } catch (error) {
+            alert(error.response?.data?.error ?? 'No se pudo salir del grupo');
+        }
+    };
+
+    const quitarMiembro = async (group, member) => {
+        if (!confirm(`¿Quitar a ${member.username} de "${group.name}"?`)) return;
+        try {
+            await api.post(`groups/${group.id}/remove_member/`, { user_id: member.id });
+            cargarTodo();
+        } catch (error) {
+            alert(error.response?.data?.error ?? 'No se pudo quitar al miembro');
         }
     };
 
@@ -169,6 +241,40 @@ export const GroupsPage = () => {
                     Gestiona los espacios donde compartes tus recetas y planificaciones.
                 </p>
             </div>
+
+            {/* INVITACIONES PENDIENTES */}
+            {invitaciones.length > 0 && (
+                <div className="space-y-3">
+                    {invitaciones.map(inv => (
+                        <div
+                            key={inv.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-[color:hsl(var(--primary))]/30 bg-[color:hsl(var(--primary))]/5"
+                        >
+                            <div className="flex items-center gap-3">
+                                <EnvelopeIcon className="w-6 h-6 text-[color:hsl(var(--primary))] shrink-0" />
+                                <p className="text-sm text-[color:hsl(var(--foreground))]">
+                                    <span className="font-bold">{inv.invited_by_name}</span> te ha invitado a{' '}
+                                    <span className="font-bold">{inv.group_name}</span>
+                                </p>
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                                <button
+                                    onClick={() => responderInvitacion(inv, 'accept')}
+                                    className="btn-primary px-4 py-1.5 text-sm cursor-pointer"
+                                >
+                                    Aceptar
+                                </button>
+                                <button
+                                    onClick={() => responderInvitacion(inv, 'reject')}
+                                    className="px-4 py-1.5 text-sm font-bold text-[color:hsl(var(--muted-foreground))] hover:text-[color:hsl(var(--foreground))] transition-colors cursor-pointer"
+                                >
+                                    Rechazar
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
 
             {/* PANEL GRUPO ACTIVO */}
             <div className="rounded-2xl bg-gradient-to-br from-[color:hsl(var(--primary))] to-[color:hsl(var(--primary))]/80 text-white p-6 md:p-10 shadow-xl relative overflow-hidden">
@@ -229,8 +335,11 @@ export const GroupsPage = () => {
                         key={group.id}
                         group={group}
                         isActive={activeGroup?.id === group.id}
+                        usuarioActual={user?.username}
                         onSelect={selectGroup}
                         onInvite={handleInvite}
+                        onLeave={salirDelGrupo}
+                        onRemoveMember={quitarMiembro}
                     />
                 ))}
             </div>

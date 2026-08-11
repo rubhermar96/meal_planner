@@ -34,7 +34,7 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
 
     const fetchRecipes = async () => {
         try {
-            const res = await api.get('meals/');
+            const res = await api.get('meals/?scope=mine');
             setRecipes(listaDe(res));
         } catch (error) {
             console.error(error);
