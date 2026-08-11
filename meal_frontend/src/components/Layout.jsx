@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../features/auth/context/AuthContext";
+import { useAuth } from "../features/auth/hooks/useAuth";
 
 // Iconos (Heroicons)
 import {
@@ -17,6 +17,39 @@ import {
     MoonIcon,
     SparklesIcon // Icono para el logo
 } from '@heroicons/react/24/outline';
+
+// --- CONFIGURACIÓN DEL MENÚ ---
+const navItems = [
+    { to: '/', label: 'Planificador', icon: CalendarDaysIcon },
+    { to: '/groups', label: 'Mis Grupos', icon: UserGroupIcon },
+    { to: '/recipes', label: 'Recetas', icon: BookOpenIcon },
+    { to: '/shopping-list', label: 'Lista Compra', icon: ShoppingCartIcon },
+    { to: '/profile', label: 'Mi Perfil', icon: UserCircleIcon },
+];
+
+// Fuera del componente a propósito: declarado dentro, se recreaba en cada
+// render y React lo tomaba por un componente distinto, perdiendo su estado.
+const NavLinks = ({ mobile = false, rutaActual, onNavegar }) => (
+    <div className="space-y-1">
+        {navItems.map((item) => {
+            const isActive = rutaActual === item.to;
+            return (
+                <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => mobile && onNavegar()}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${isActive
+                        ? 'bg-[color:hsl(var(--primary))] text-white shadow-md'
+                        : 'text-[color:hsl(var(--muted-foreground))] hover:bg-[color:hsl(var(--muted))] hover:text-[color:hsl(var(--foreground))]'
+                        }`}
+                >
+                    <item.icon className="w-5 h-5" />
+                    {item.label}
+                </NavLink>
+            );
+        })}
+    </div>
+);
 
 export const Layout = () => {
     const { user, logout } = useAuth();
@@ -46,38 +79,6 @@ export const Layout = () => {
         navigate('/login');
     };
 
-    // --- CONFIGURACIÓN DEL MENÚ ---
-    const navItems = [
-        { to: '/', label: 'Planificador', icon: CalendarDaysIcon },
-        { to: '/groups', label: 'Mis Grupos', icon: UserGroupIcon },
-        { to: '/recipes', label: 'Recetas', icon: BookOpenIcon },
-        { to: '/shopping-list', label: 'Lista Compra', icon: ShoppingCartIcon },
-        { to: '/profile', label: 'Mi Perfil', icon: UserCircleIcon },
-    ];
-
-    // Componente interno para los enlaces
-    const NavLinks = ({ mobile = false }) => (
-        <div className="space-y-1">
-            {navItems.map((item) => {
-                const isActive = location.pathname === item.to;
-                return (
-                    <NavLink
-                        key={item.to}
-                        to={item.to}
-                        onClick={() => mobile && setIsMobileMenuOpen(false)}
-                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${isActive
-                            ? 'bg-[color:hsl(var(--primary))] text-white shadow-md'
-                            : 'text-[color:hsl(var(--muted-foreground))] hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-[color:hsl(var(--foreground))]'
-                            }`}
-                    >
-                        <item.icon className="w-5 h-5" />
-                        {item.label}
-                    </NavLink>
-                );
-            })}
-        </div>
-    );
-
     return (
         <div className="min-h-screen bg-[color:hsl(var(--background))] flex transition-colors duration-300">
 
@@ -95,7 +96,7 @@ export const Layout = () => {
                 {/* MENÚ DE NAVEGACIÓN */}
                 <div className="flex-1 py-6 px-3 overflow-y-auto">
                     <p className="px-3 text-xs font-bold text-[color:hsl(var(--muted-foreground))] uppercase tracking-wider mb-2">Menú Principal</p>
-                    <NavLinks />
+                    <NavLinks rutaActual={location.pathname} onNavegar={() => setIsMobileMenuOpen(false)} />
                 </div>
 
                 {/* PIE DE SIDEBAR (Usuario y Tema) */}
@@ -158,13 +159,13 @@ export const Layout = () => {
                             <div className="h-16 flex items-center px-6 border-b border-[color:hsl(var(--border))] justify-between">
                                 <span className="font-bold text-lg">Menú</span>
                                 <button onClick={() => setIsMobileMenuOpen(false)} className="p-1 bg-gray-100 dark:bg-gray-800 rounded-full">
-                                    <XMarkIcon className="w-5 h-5 text-gray-500" />
+                                    <XMarkIcon className="w-5 h-5 text-[color:hsl(var(--muted-foreground))]" />
                                 </button>
                             </div>
 
                             {/* Links Móvil */}
                             <div className="flex-1 py-6 px-4 overflow-y-auto">
-                                <NavLinks mobile={true} />
+                                <NavLinks mobile rutaActual={location.pathname} onNavegar={() => setIsMobileMenuOpen(false)} />
                             </div>
 
                             {/* Footer Móvil */}

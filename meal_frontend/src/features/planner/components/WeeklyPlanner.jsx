@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useWeeklyCalendar } from '../../../hooks/useWeeklyCalendar';
 import api, { listaDe } from '../../../api/axios';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import { RecipeSelectorModal } from '../../recipes/components/RecipeSelectorModal';
 import { EditPlanModal } from './EditPlanModal';
 import {
@@ -27,14 +29,17 @@ const MEAL_SLOTS = [
 export const WeeklyPlanner = () => {
     const { weekDays, nextWeek, prevWeek, goToToday, startDate, endDate, format, es } = useWeeklyCalendar();
     const { activeGroup } = useAuth();
+    const toast = useToast();
     const [plans, setPlans] = useState([]);
 
     const [addingSlot, setAddingSlot] = useState(null);
     const [editingPlan, setEditingPlan] = useState(null);
     const [loading, setLoading] = useState(false);
 
-    // ESTADO MÓVIL
-    const [mobileSelectedDate, setMobileSelectedDate] = useState(new Date());
+    // ESTADO MÓVIL: guardamos el día de la semana (0 = lunes), no una fecha
+    // suelta. Así al cambiar de semana sigue seleccionado el mismo día sin
+    // tener que sincronizarlo con un efecto.
+    const [diaSeleccionado, setDiaSeleccionado] = useState(0);
 
     // HELPER: Comparar fechas
     const checkSameDay = (d1, d2) => {
@@ -50,23 +55,24 @@ export const WeeklyPlanner = () => {
     const endStr = format(endDate, 'yyyy-MM-dd');
     const groupId = activeGroup?.id;
 
-    const fetchPlans = async () => {
+    const fetchPlans = useCallback(async () => {
         if (!groupId) return;
         setLoading(true);
         try {
             const response = await api.get(`plans/?start_date=${startStr}&end_date=${endStr}&group=${groupId}`);
             setPlans(listaDe(response));
         } catch (error) {
-            console.error("Error cargando planes:", error);
+            toast.error(mensajeDeError(error, 'No se pudo cargar la planificación'));
         } finally {
             setLoading(false);
         }
-    };
+    }, [groupId, startStr, endStr, toast]);
 
     useEffect(() => {
         fetchPlans();
-        setMobileSelectedDate(startDate);
-    }, [startStr, endStr, groupId]);
+    }, [fetchPlans]);
+
+    const mobileSelectedDate = weekDays[diaSeleccionado] ?? weekDays[0];
 
     const getPlansForSlot = (date, slotKey) => {
         return plans.filter(p =>
@@ -87,7 +93,7 @@ export const WeeklyPlanner = () => {
             setAddingSlot(null);
             fetchPlans();
         } catch (error) {
-            alert("Error al guardar.");
+            toast.error(mensajeDeError(error, 'No se pudo guardar la comida'));
         }
     };
 
@@ -96,7 +102,9 @@ export const WeeklyPlanner = () => {
             await api.patch(`plans/${planId}/`, { target_servings: newServings });
             setEditingPlan(null);
             fetchPlans();
-        } catch (error) { alert("Error al actualizar"); }
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo actualizar'));
+        }
     };
 
     const handleDeletePlan = async (planId) => {
@@ -104,7 +112,9 @@ export const WeeklyPlanner = () => {
             await api.delete(`plans/${planId}/`);
             setEditingPlan(null);
             fetchPlans();
-        } catch (error) { alert("Error al eliminar"); }
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo eliminar'));
+        }
     };
 
     // --- TARJETA DE PLAN ---
@@ -113,13 +123,13 @@ export const WeeklyPlanner = () => {
             return (
                 <div
                     onClick={() => setEditingPlan(plan)}
-                    className="bg-orange-50 border border-orange-200 rounded-xl p-2.5 cursor-pointer hover:shadow-md transition-all group/card w-full"
+                    className="bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900/60 rounded-xl p-2.5 cursor-pointer hover:shadow-md transition-all group/card w-full"
                 >
-                    <div className="flex items-center gap-1.5 mb-1 text-orange-600/80">
+                    <div className="flex items-center gap-1.5 mb-1 text-orange-600/80 dark:text-orange-400/90">
                         <BuildingStorefrontIcon className="w-3.5 h-3.5" />
                         <span className="text-[9px] font-black uppercase tracking-wider">Fuera</span>
                     </div>
-                    <p className="text-xs font-bold text-gray-800 leading-tight line-clamp-2">
+                    <p className="text-xs font-bold text-[color:hsl(var(--foreground))] leading-tight line-clamp-2">
                         {plan.custom_name}
                     </p>
                 </div>
@@ -147,7 +157,7 @@ export const WeeklyPlanner = () => {
 
     return (
         <>
-            <div className="card border-[color:hsl(var(--border))] shadow-sm bg-[color:hsl(var(--card))] overflow-hidden flex flex-col">
+            <div className={`card border-[color:hsl(var(--border))] shadow-sm bg-[color:hsl(var(--card))] overflow-hidden flex flex-col transition-opacity ${loading ? 'opacity-60' : ''}`}>
 
                 {/* --- CABECERA --- */}
                 <div className="flex items-center justify-between p-4 border-b border-[color:hsl(var(--border))] bg-[color:hsl(var(--muted))]/20 shrink-0">
@@ -168,14 +178,14 @@ export const WeeklyPlanner = () => {
                 {/* --- VISTA MÓVIL --- */}
                 <div className="md:hidden flex flex-col">
                     <div className="grid grid-cols-7 border-b border-[color:hsl(var(--border))] bg-[color:hsl(var(--background))]">
-                        {weekDays.map((day) => {
-                            const isSelected = checkSameDay(day, mobileSelectedDate);
+                        {weekDays.map((day, indice) => {
+                            const isSelected = indice === diaSeleccionado;
                             const isToday = checkSameDay(day, new Date());
 
                             return (
                                 <button
                                     key={day.toString()}
-                                    onClick={() => setMobileSelectedDate(day)}
+                                    onClick={() => setDiaSeleccionado(indice)}
                                     className={`flex flex-col items-center justify-center py-3 transition-all relative ${isSelected
                                         ? 'text-[color:hsl(var(--primary))] font-bold'
                                         : 'text-[color:hsl(var(--muted-foreground))] hover:bg-[color:hsl(var(--muted))]/20'
@@ -299,21 +309,27 @@ export const WeeklyPlanner = () => {
 
             </div>
 
-            <RecipeSelectorModal
-                isOpen={!!addingSlot}
-                onClose={() => setAddingSlot(null)}
-                onSave={handleSaveMeal}
-                date={addingSlot ? format(addingSlot.date, 'dd/MM/yyyy') : ''}
-                slotLabel={addingSlot?.slotLabel}
-            />
+            {/* Se montan solo cuando se abren: así el formulario aparece
+                siempre limpio sin tener que reiniciarlo a mano. */}
+            {addingSlot && (
+                <RecipeSelectorModal
+                    isOpen
+                    onClose={() => setAddingSlot(null)}
+                    onSave={handleSaveMeal}
+                    date={format(addingSlot.date, 'dd/MM/yyyy')}
+                    slotLabel={addingSlot.slotLabel}
+                />
+            )}
 
-            <EditPlanModal
-                isOpen={!!editingPlan}
-                onClose={() => setEditingPlan(null)}
-                plan={editingPlan}
-                onUpdate={handleUpdatePlan}
-                onDelete={handleDeletePlan}
-            />
+            {editingPlan && (
+                <EditPlanModal
+                    isOpen
+                    onClose={() => setEditingPlan(null)}
+                    plan={editingPlan}
+                    onUpdate={handleUpdatePlan}
+                    onDelete={handleDeletePlan}
+                />
+            )}
         </>
     );
 };

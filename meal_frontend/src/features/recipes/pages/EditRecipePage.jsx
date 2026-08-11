@@ -4,7 +4,8 @@ import api from "../../../api/axios";
 import { IngredientSelect } from "../components/IngredientSelect";
 import { UNITS, normalizeUnit } from "../../../utils/unitConstants";
 import { comprimirImagen } from "../../../utils/imagen";
-import { useAuth } from '../../auth/context/AuthContext';
+import { useToast } from "../../../hooks/useToast";
+import { mensajeDeError } from "../../../utils/errores";
 import {
     ArrowLeftIcon,
     PhotoIcon,
@@ -17,6 +18,7 @@ import {
 export const EditRecipePage = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const toast = useToast();
 
     // Estados
     const [loading, setLoading] = useState(true);
@@ -87,7 +89,7 @@ export const EditRecipePage = () => {
             setNewImageBase64(await comprimirImagen(file));
         } catch (error) {
             console.error('No se pudo procesar la imagen', error);
-            alert('No se pudo procesar la imagen. Prueba con otra.');
+            toast.error('No se pudo procesar la imagen. Prueba con otra.');
             setPreviewImage(null);
         }
     };
@@ -97,7 +99,7 @@ export const EditRecipePage = () => {
         try {
             const validIngredients = ingredients.filter(i => i.ingredient_id && i.quantity);
             if (validIngredients.length === 0) {
-                alert("Añade al menos un ingrediente");
+                toast.info('Añade al menos un ingrediente');
                 return;
             }
 
@@ -123,7 +125,7 @@ export const EditRecipePage = () => {
             navigate(`/recipes/${id}`);
 
         } catch (error) {
-            alert("Error editando receta.");
+            toast.error(mensajeDeError(error, 'No se pudo guardar la receta'));
         }
     };
 

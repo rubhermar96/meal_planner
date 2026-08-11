@@ -1,7 +1,9 @@
 import { lazy, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../../api/axios';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import { BotonPDF } from '../../../components/BotonPDF';
 import {
     PencilSquareIcon,
@@ -24,6 +26,7 @@ export const RecipeDetailPage = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { user } = useAuth();
+    const toast = useToast();
 
     const [recipe, setRecipe] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -60,7 +63,7 @@ export const RecipeDetailPage = () => {
                 setRecipe({ ...recipe, is_saved_by_user: true });
             }
         } catch (error) {
-            alert(error.response?.data?.error ?? 'No se pudo guardar la receta');
+            toast.error(mensajeDeError(error, 'No se pudo guardar la receta'));
         } finally {
             setGuardando(false);
         }
@@ -92,7 +95,7 @@ export const RecipeDetailPage = () => {
             await api.delete(`meals/${id}/`);
             navigate('/recipes');
         } catch (error) {
-            alert("Error al eliminar.");
+            toast.error(mensajeDeError(error, 'No se pudo eliminar la receta'));
         }
     };
 

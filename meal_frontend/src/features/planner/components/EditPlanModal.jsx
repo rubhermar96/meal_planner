@@ -1,6 +1,8 @@
 import { lazy, useState, useEffect } from 'react';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useAuth } from '../../auth/hooks/useAuth';
 import api from '../../../api/axios';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import {
     XMarkIcon,
     TrashIcon,
@@ -18,6 +20,7 @@ const DescargaRecetaPDF = lazy(() => import('../../recipes/components/DescargaRe
 
 export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => {
     const { user } = useAuth();
+    const toast = useToast();
 
     // Estado local
     const [servings, setServings] = useState(2);
@@ -58,11 +61,11 @@ export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => 
         setIsImporting(true);
         try {
             await api.post(`meals/${recipeData.id}/import_recipe/`);
-            alert("¡Receta guardada en tu librería!");
+            toast.exito('¡Receta guardada en tus recetas!');
             onClose();
         } catch (error) {
             console.error(error);
-            alert("Error al importar receta.");
+            toast.error(mensajeDeError(error, 'No se pudo guardar la receta'));
         } finally {
             setIsImporting(false);
         }

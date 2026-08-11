@@ -1,66 +1,75 @@
-import { createContext, useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { AuthContext } from './auth-context';
 import api from '../../../api/axios';
 import { jwtDecode } from "jwt-decode";
 
-const AuthContext = createContext();
+/** Sesión guardada en el navegador, si el token sigue siendo válido. */
+const leerSesionGuardada = () => {
+    const token = localStorage.getItem('access_token');
+    if (!token) return null;
 
-export const useAuth = () => useContext(AuthContext);
+    try {
+        const { exp } = jwtDecode(token);
+        if (exp < Date.now() / 1000) return null;   // Caducado
+    } catch {
+        return null;                                 // Token ilegible
+    }
+
+    api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+
+    const datos = localStorage.getItem('user_data');
+    try {
+        return datos ? JSON.parse(datos) : null;
+    } catch {
+        return null;
+    }
+};
+
+/** Grupo activo guardado en el navegador, si sigue siendo legible. */
+const leerGrupoGuardado = () => {
+    const guardado = localStorage.getItem('active_group');
+    if (!guardado) return null;
+    try {
+        return JSON.parse(guardado);
+    } catch {
+        localStorage.removeItem('active_group');
+        return null;
+    }
+};
 
 export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+    // Se calcula al montar en lugar de dentro de un efecto: así no hay un
+    // primer render "sin sesión" seguido de otro con ella.
+    const [user, setUser] = useState(() => leerSesionGuardada());
 
-    const [activeGroup, setActiveGroup] = useState(null);
+    const [activeGroup, setActiveGroup] = useState(() => leerGrupoGuardado());
 
-    // Al cargar la página, comprobamos si ya hay token guardado
+    // Declarado antes del efecto porque este lo llama cuando el token ha
+    // caducado; con la definición más abajo se usaba antes de existir.
+    const logout = useCallback(() => {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('user_data');
+        setUser(null);
+
+        setActiveGroup(null);
+        localStorage.removeItem('active_group');
+    }, []);
+
     useEffect(() => {
-        const savedGroup = localStorage.getItem('active_group');
-        if (savedGroup) {
-            try {
-                setActiveGroup(JSON.parse(savedGroup));
-            } catch (e) {
-                console.error("Error parsing saved group:", e);
-                localStorage.removeItem('active_group');
-            }
-        }
-
         // Limpiar claves antiguas por si existen (migración silenciosa)
         localStorage.removeItem('active_group_id');
         localStorage.removeItem('active_group_name');
 
-        const token = localStorage.getItem('access_token');
-        const userData = localStorage.getItem('user_data');
-
-        if (token) {
-            try {
-                const decoded = jwtDecode(token);
-                const currentTime = Date.now() / 1000;
-
-                // Si el token ha caducado, cerramos sesión
-                if (decoded.exp < currentTime) {
-                    logout();
-                    return;
-                }
-
-                // Si tenemos datos de usuario guardados, los restauramos
-                if (userData) {
-                    setUser(JSON.parse(userData));
-                } else if (decoded.user_id) {
-                    // Fallback básico si no hay user_data pero si token válido
-                    // Podríamos intentar recuperar el nombre del token si viniera, 
-                    // pero como vimos, suele venir solo user_id.
-                    // Dejamos el usuario como "autenticado" al menos.
-                    // Opcional: setUser({ id: decoded.user_id });
-                }
-
-                api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-            } catch (error) {
-                console.error("Error restoring session:", error);
-                localStorage.removeItem('access_token');
-                localStorage.removeItem('user_data');
-            }
+        // El estado inicial ya es null cuando el token no vale, así que aquí
+        // solo queda tirar lo que quedó guardado. Nada de setState: sería un
+        // render extra para dejar las cosas como ya estaban.
+        if (localStorage.getItem('access_token') && !leerSesionGuardada()) {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
+            localStorage.removeItem('user_data');
+            localStorage.removeItem('active_group');
         }
-        setLoading(false);
     }, []);
 
     const login = async (username, password) => {
@@ -126,19 +135,9 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const logout = () => {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('user_data');
-        setUser(null);
-
-        setActiveGroup(null);
-        localStorage.removeItem('active_group');
-    };
-
     return (
-        <AuthContext.Provider value={{ user, login, register, logout, loading, activeGroup, selectGroup }}>
-            {!loading && children}
+        <AuthContext.Provider value={{ user, login, register, logout, activeGroup, selectGroup }}>
+            {children}
         </AuthContext.Provider>
     );
 };

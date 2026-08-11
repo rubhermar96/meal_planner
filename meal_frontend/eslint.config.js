@@ -23,7 +23,12 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-unused-vars': ['error', {
+        varsIgnorePattern: '^[A-Z_]',
+        // Los componentes que se reciben como prop (BotonPDF) se usan solo
+        // en JSX, que este conjunto de reglas no rastrea.
+        argsIgnorePattern: '^[A-Z_]',
+      }],
     },
   },
 ])

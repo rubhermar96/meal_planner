@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../../../api/axios';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import {
     UserCircleIcon,
     EnvelopeIcon,
@@ -18,16 +20,15 @@ export const ProfilePage = () => {
     });
     const [loading, setLoading] = useState(true);
     const [message, setMessage] = useState(null);
+    const toast = useToast();
 
     // 1. Cargar datos al entrar
     useEffect(() => {
         api.get('users/me/')
-            .then(res => {
-                setFormData(res.data);
-                setLoading(false);
-            })
-            .catch(err => console.error(err));
-    }, []);
+            .then(res => setFormData(res.data))
+            .catch(error => toast.error(mensajeDeError(error, 'No se pudo cargar tu perfil')))
+            .finally(() => setLoading(false));
+    }, [toast]);
 
     // 2. Guardar cambios
     const handleSubmit = async (e) => {
@@ -38,7 +39,7 @@ export const ProfilePage = () => {
             setMessage({ type: 'success', text: 'Perfil actualizado correctamente' });
             setTimeout(() => setMessage(null), 3000);
         } catch (error) {
-            setMessage({ type: 'error', text: 'Error al actualizar perfil. Inténtalo de nuevo.' });
+            setMessage({ type: 'error', text: mensajeDeError(error, 'No se pudo actualizar el perfil') });
         }
     };
 

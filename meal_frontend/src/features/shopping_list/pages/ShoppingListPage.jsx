@@ -1,7 +1,9 @@
 import { lazy, useCallback, useEffect, useState } from 'react';
 import api, { listaDe } from '../../../api/axios';
 import { useWeeklyCalendar } from '../../../hooks/useWeeklyCalendar';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
+import { useAuth } from '../../auth/hooks/useAuth';
 
 import { BotonPDF } from '../../../components/BotonPDF';
 import { normalizeUnit, UNITS } from '../../../utils/unitConstants';
@@ -14,22 +16,13 @@ import {
     TrashIcon
 } from '@heroicons/react/24/outline';
 
-// Mensaje de error legible a partir de la respuesta de DRF ({"campo": ["..."]})
 // La librería de PDF solo se descarga cuando se pulsa el botón.
 const DescargaCompraPDF = lazy(() => import('../components/DescargaCompraPDF'));
-
-const mensajeDeError = (error, porDefecto) => {
-    const datos = error.response?.data;
-    if (datos && typeof datos === 'object') {
-        const detalle = Object.values(datos).flat().join(' ');
-        if (detalle) return detalle;
-    }
-    return porDefecto;
-};
 
 export const ShoppingListPage = () => {
     const { startDate, endDate, format } = useWeeklyCalendar();
     const { activeGroup } = useAuth();
+    const toast = useToast();
 
     const [dates, setDates] = useState({
         start: format(startDate, 'yyyy-MM-dd'),
@@ -53,9 +46,9 @@ export const ShoppingListPage = () => {
             });
             setShoppingList(listaDe(res)[0] || null);
         } catch (error) {
-            console.error('Error recuperando la lista', error);
+            toast.error(mensajeDeError(error, 'No se pudo recuperar la lista'));
         }
-    }, [activeGroup?.id, dates.start, dates.end]);
+    }, [activeGroup?.id, dates.start, dates.end, toast]);
 
     useEffect(() => {
         cargarListaExistente();
@@ -65,7 +58,7 @@ export const ShoppingListPage = () => {
         // El backend ya no asume ningún grupo por defecto, así que avisamos aquí
         // en lugar de dejar que devuelva un 400 sin contexto.
         if (!activeGroup?.id) {
-            alert("Selecciona primero un grupo en la página de Grupos.");
+            toast.info('Selecciona primero un grupo en la página de Grupos.');
             return;
         }
 
@@ -78,7 +71,7 @@ export const ShoppingListPage = () => {
             });
             setShoppingList(res.data);
         } catch (error) {
-            alert("Error: " + mensajeDeError(error, "Error al generar"));
+            toast.error(mensajeDeError(error, 'No se pudo generar la lista'));
         } finally {
             setLoading(false);
         }
@@ -99,7 +92,7 @@ export const ShoppingListPage = () => {
             await api.patch(`shopping-list-items/${itemId}/`, { is_purchased: !currentStatus });
         } catch (error) {
             setShoppingList(previo);
-            alert("No se pudo guardar el cambio: " + mensajeDeError(error, "inténtalo de nuevo"));
+            toast.error(mensajeDeError(error, 'No se pudo guardar el cambio'));
         }
     };
 
@@ -117,7 +110,7 @@ export const ShoppingListPage = () => {
             setShoppingList({ ...shoppingList, items: [...shoppingList.items, res.data] });
             setNuevoProducto({ name: '', quantity: '', unit: 'unidades' });
         } catch (error) {
-            alert("No se pudo añadir: " + mensajeDeError(error, "inténtalo de nuevo"));
+            toast.error(mensajeDeError(error, 'No se pudo añadir el producto'));
         }
     };
 
@@ -131,7 +124,7 @@ export const ShoppingListPage = () => {
             await api.delete(`shopping-list-items/${itemId}/`);
         } catch (error) {
             setShoppingList(previo);
-            alert("No se pudo borrar: " + mensajeDeError(error, "inténtalo de nuevo"));
+            toast.error(mensajeDeError(error, 'No se pudo borrar el producto'));
         }
     };
 

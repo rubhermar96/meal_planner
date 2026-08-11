@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
-import { AuthProvider, useAuth } from "./features/auth/context/AuthContext";
+import { AuthProvider } from "./features/auth/context/AuthContext";
+import { useAuth } from "./features/auth/hooks/useAuth";
+import { ToastProvider } from "./components/Toast";
 // Importamos el Layout nuevo que acabamos de modificar
 import { Layout } from "./components/Layout";
 
@@ -22,8 +24,9 @@ const PrivateRoute = () => {
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           {/* Rutas Públicas */}
           <Route path="/login" element={<LoginPage />} />
@@ -47,8 +50,9 @@ function App() {
           {/* Redirección por defecto */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
 

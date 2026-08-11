@@ -2,11 +2,14 @@ import { useState } from 'react';
 import CreatableSelect from 'react-select/creatable';
 import api from '../../../api/axios';
 import { useIngredients } from '../hooks/useIngredients';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 
 export const IngredientSelect = ({ value, onChange }) => {
     // La lista se comparte entre todas las filas de la receta (una sola petición).
     const { ingredientes, cargando, anyadirIngrediente } = useIngredients();
     const [creando, setCreando] = useState(false);
+    const toast = useToast();
 
     const options = ingredientes.map(i => ({ value: i.id, label: i.name }));
 
@@ -23,8 +26,7 @@ export const IngredientSelect = ({ value, onChange }) => {
             onChange(res.data.id);
 
         } catch (error) {
-            console.error("Error creando ingrediente:", error);
-            alert("No se pudo crear el ingrediente.");
+            toast.error(mensajeDeError(error, 'No se pudo crear el ingrediente'));
         } finally {
             setCreando(false);
         }

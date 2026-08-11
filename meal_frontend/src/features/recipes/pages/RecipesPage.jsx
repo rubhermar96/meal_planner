@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { listaDe } from '../../../api/axios';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useAuth } from '../../auth/hooks/useAuth';
 import {
     PlusIcon,
     UserIcon,
@@ -83,7 +83,7 @@ export const RecipesPage = () => {
 
                 {/* Buscador */}
                 <div className="relative flex-1">
-                    <MagnifyingGlassIcon className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" />
+                    <MagnifyingGlassIcon className="absolute left-3 top-2.5 h-5 w-5 text-[color:hsl(var(--muted-foreground))]" />
                     <input
                         type="text"
                         className="input pl-10 bg-[color:hsl(var(--card))]"
@@ -137,7 +137,7 @@ export const RecipesPage = () => {
                                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                                         />
                                     ) : (
-                                        <div className="w-full h-full flex items-center justify-center text-4xl text-gray-300">
+                                        <div className="w-full h-full flex items-center justify-center text-4xl text-[color:hsl(var(--muted-foreground))]/40">
                                             🍳
                                         </div>
                                     )}
@@ -180,7 +180,7 @@ export const RecipesPage = () => {
                 </div>
             ) : (
                 /* --- ESTADO VACÍO --- */
-                <div className="flex flex-col items-center justify-center py-20 text-center card bg-dashed border-dashed bg-gray-50/50 dark:bg-transparent">
+                <div className="flex flex-col items-center justify-center py-20 text-center card border-dashed bg-[color:hsl(var(--muted))]/20">
                     <div className="w-16 h-16 bg-[color:hsl(var(--muted))] rounded-full flex items-center justify-center mb-4 text-[color:hsl(var(--muted-foreground))]">
                         <FunnelIcon className="w-8 h-8" />
                     </div>

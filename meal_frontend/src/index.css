@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/*
+ * El botón de tema añade la clase .dark en <html>, pero en Tailwind v4 la
+ * variante dark: mira por defecto la preferencia del sistema operativo. Sin
+ * esta línea, todas las clases dark: de la aplicación se ignoraban al cambiar
+ * de tema (solo cambiaban los colores definidos con variables CSS) y hacían
+ * caso al sistema, que es justo lo contrario de lo que espera el usuario.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
     :root {
         /* Base */

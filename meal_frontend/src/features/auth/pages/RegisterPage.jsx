@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { useNavigate, Link } from 'react-router-dom';
+import { mensajeDeError } from '../../../utils/errores';
 import {
     UserIcon,
     EnvelopeIcon,
@@ -25,7 +26,7 @@ export const RegisterPage = () => {
             await register(formData);
             navigate('/');
         } catch (err) {
-            setError('Error al registrarse. El usuario o email ya existen.');
+            setError(mensajeDeError(err, 'No se pudo completar el registro'));
         } finally {
             setLoading(false);
         }

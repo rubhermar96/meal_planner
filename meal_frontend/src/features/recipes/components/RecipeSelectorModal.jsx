@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import api, { listaDe } from '../../../api/axios';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import {
     MagnifyingGlassIcon,
     BuildingStorefrontIcon,
@@ -20,26 +22,27 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
 
     // Datos para Receta (Raciones objetivo)
     const [servings, setServings] = useState(2);
+    const toast = useToast();
 
-    useEffect(() => {
-        if (isOpen && activeTab === 'recipes') {
-            fetchRecipes();
-        }
-        if (isOpen) {
-            setRestaurantName("");
-            setServings(2);
-            setSearch("");
-        }
-    }, [isOpen, activeTab]);
-
-    const fetchRecipes = async () => {
+    // Declarado antes del efecto que lo usa.
+    const fetchRecipes = useCallback(async () => {
         try {
+            // Solo las propias: planificar con la receta de otro lo rechaza
+            // el backend, así que no tiene sentido ofrecerlas aquí.
             const res = await api.get('meals/?scope=mine');
             setRecipes(listaDe(res));
         } catch (error) {
-            console.error(error);
+            toast.error(mensajeDeError(error, 'No se pudieron cargar tus recetas'));
         }
-    };
+    }, [toast]);
+
+    // Carga inicial de datos: el modal se monta al abrirse, así que esto se
+    // ejecuta una vez por apertura. La regla avisa porque la petición acaba
+    // guardando en el estado, que es justo lo que se espera de una carga.
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        fetchRecipes();
+    }, [fetchRecipes]);
 
     const filteredRecipes = recipes.filter(r =>
         r.name.toLowerCase().includes(search.toLowerCase())
@@ -54,7 +57,10 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
     };
 
     const handleSaveEatOut = () => {
-        if (!restaurantName.trim()) return alert("Escribe un nombre");
+        if (!restaurantName.trim()) {
+            toast.info('Escribe el nombre del sitio');
+            return;
+        }
         onSave({
             meal: null,
             custom_name: restaurantName,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { useNavigate, Link } from 'react-router-dom';
+import { mensajeDeError } from '../../../utils/errores';
 import {
     UserIcon,
     LockClosedIcon,
@@ -25,7 +26,11 @@ export const LoginPage = () => {
             await login(username, password);
             navigate('/');
         } catch (err) {
-            setError('Usuario o contraseña incorrectos');
+            // 401 es credenciales; el resto (servidor caído, red) merece
+            // su propio mensaje en lugar de culpar a la contraseña.
+            setError(err.response?.status === 401
+                ? 'Usuario o contraseña incorrectos'
+                : mensajeDeError(err, 'No se pudo iniciar sesión'));
         } finally {
             setLoading(false);
         }
@@ -75,7 +80,7 @@ export const LoginPage = () => {
                             <div className="relative group">
                                 {/* AÑADIDO Z-10 AQUÍ */}
                                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none z-10">
-                                    <UserIcon className="h-5 w-5 text-gray-400 group-focus-within:text-[color:hsl(var(--primary))] transition-colors" />
+                                    <UserIcon className="h-5 w-5 text-[color:hsl(var(--muted-foreground))] group-focus-within:text-[color:hsl(var(--primary))] transition-colors" />
                                 </div>
                                 <input
                                     type="text"
@@ -101,7 +106,7 @@ export const LoginPage = () => {
                             <div className="relative group">
                                 {/* AÑADIDO Z-10 AQUÍ */}
                                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none z-10">
-                                    <LockClosedIcon className="h-5 w-5 text-gray-400 group-focus-within:text-[color:hsl(var(--primary))] transition-colors" />
+                                    <LockClosedIcon className="h-5 w-5 text-[color:hsl(var(--muted-foreground))] group-focus-within:text-[color:hsl(var(--primary))] transition-colors" />
                                 </div>
                                 <input
                                     type="password"

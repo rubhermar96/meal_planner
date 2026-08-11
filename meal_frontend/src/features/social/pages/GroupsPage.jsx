@@ -1,6 +1,8 @@
 import { useCallback, useState, useEffect } from 'react';
 import api, { listaDe } from '../../../api/axios';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { useToast } from '../../../hooks/useToast';
+import { mensajeDeError } from '../../../utils/errores';
 import {
     UserGroupIcon,
     PlusIcon,
@@ -41,7 +43,7 @@ const GroupCard = ({ group, isActive, usuarioActual, onSelect, onInvite, onLeave
                     </div>
 
                     {isActive ? (
-                        <span className="px-2 py-1 bg-green-100 text-green-700 text-[10px] font-bold uppercase tracking-wider rounded-md border border-green-200">
+                        <span className="px-2 py-1 bg-green-100 dark:bg-green-950/60 text-green-700 dark:text-green-300 text-[10px] font-bold uppercase tracking-wider rounded-md border border-green-200 dark:border-green-900">
                             Activo
                         </span>
                     ) : (
@@ -133,6 +135,7 @@ const GroupCard = ({ group, isActive, usuarioActual, onSelect, onInvite, onLeave
 // --- COMPONENTE PRINCIPAL ---
 export const GroupsPage = () => {
     const { user, selectGroup, activeGroup } = useAuth();
+    const toast = useToast();
     const [groups, setGroups] = useState([]);
     const [invitaciones, setInvitaciones] = useState([]);
     const [newGroupName, setNewGroupName] = useState('');
@@ -156,7 +159,7 @@ export const GroupsPage = () => {
                 selectGroup(grupos[0] ?? null);
             }
         } catch (error) {
-            console.error(error);
+            toast.error(mensajeDeError(error, 'No se pudieron cargar tus grupos'));
         } finally {
             setLoading(false);
         }
@@ -178,7 +181,7 @@ export const GroupsPage = () => {
             selectGroup(res.data);
             setNewGroupName('');
         } catch (error) {
-            alert(error.response?.data?.name?.[0] ?? 'Error creando grupo');
+            toast.error(mensajeDeError(error, 'No se pudo crear el grupo'));
         }
     };
 
@@ -186,9 +189,9 @@ export const GroupsPage = () => {
         try {
             // Ahora crea una invitación pendiente: la persona decide si entra.
             const res = await api.post(`groups/${groupId}/invite/`, { username });
-            alert(res.data.status);
+            toast.exito(res.data.status);
         } catch (error) {
-            alert(error.response?.data?.error ?? 'No se pudo enviar la invitación');
+            toast.error(mensajeDeError(error, 'No se pudo enviar la invitación'));
         }
     };
 
@@ -198,7 +201,7 @@ export const GroupsPage = () => {
             setInvitaciones(previas => previas.filter(i => i.id !== invitacion.id));
             if (respuesta === 'accept') cargarTodo();
         } catch (error) {
-            alert(error.response?.data?.error ?? 'No se pudo responder a la invitación');
+            toast.error(mensajeDeError(error, 'No se pudo responder a la invitación'));
         }
     };
 
@@ -206,11 +209,11 @@ export const GroupsPage = () => {
         if (!confirm(`¿Seguro que quieres salir de "${group.name}"?`)) return;
         try {
             const res = await api.post(`groups/${group.id}/leave/`);
-            alert(res.data.status);
+            toast.exito(res.data.status);
             if (activeGroup?.id === group.id) selectGroup(null);
             cargarTodo();
         } catch (error) {
-            alert(error.response?.data?.error ?? 'No se pudo salir del grupo');
+            toast.error(mensajeDeError(error, 'No se pudo salir del grupo'));
         }
     };
 
@@ -220,7 +223,7 @@ export const GroupsPage = () => {
             await api.post(`groups/${group.id}/remove_member/`, { user_id: member.id });
             cargarTodo();
         } catch (error) {
-            alert(error.response?.data?.error ?? 'No se pudo quitar al miembro');
+            toast.error(mensajeDeError(error, 'No se pudo quitar al miembro'));
         }
     };
 
