@@ -8,6 +8,7 @@ import {
     CalendarDaysIcon,
     BookOpenIcon,
     ShoppingCartIcon,
+    ArchiveBoxIcon,
     UserGroupIcon,
     UserCircleIcon,
     Bars3Icon,
@@ -24,6 +25,7 @@ const navItems = [
     { to: '/groups', label: 'Mis Grupos', icon: UserGroupIcon },
     { to: '/recipes', label: 'Recetas', icon: BookOpenIcon },
     { to: '/shopping-list', label: 'Lista Compra', icon: ShoppingCartIcon },
+    { to: '/pantry', label: 'Despensa', icon: ArchiveBoxIcon },
     { to: '/profile', label: 'Mi Perfil', icon: UserCircleIcon },
 ];
 

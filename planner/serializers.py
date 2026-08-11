@@ -1,6 +1,7 @@
 from rest_framework import serializers
-from .models import DailyPlan, ShoppingList, ShoppingListItem, Meal
+from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem, Meal
 from recipes.serializers import MealSerializer
+from recipes.categorias import CATEGORIA_POR_DEFECTO, ORDEN
 from recipes.units import normalize_unit
 from django.db import transaction
 
@@ -77,7 +78,8 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
 
     class Meta:
         model = ShoppingListItem
-        fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'is_purchased', 'is_custom']
+        fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'is_purchased',
+                  'is_custom', 'category']
         read_only_fields = ['is_custom']  # Lo decide la vista, no el cliente
 
 class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
@@ -117,6 +119,7 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         end_date = validated_data['end_date']
 
         totales = self._calcular_totales(group, start_date, end_date)
+        totales = self._descontar_despensa(group, totales)
 
         with transaction.atomic():
             shopping_list = (
@@ -142,9 +145,15 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
                     name=nombre,
                     quantity=round(cantidad, 2),
                     unit=unidad,
+                    category=categoria,
                     is_purchased=(nombre.lower(), unidad) in ya_comprados,
                 )
-                for (nombre, unidad), cantidad in totales.items()
+                # bulk_create no pasa por save(), así que la categoría se fija
+                # aquí. El orden de lectura lo decide Meta.ordering; agrupar por
+                # pasillo es cosa de quien lo pinta.
+                for (nombre, unidad), (cantidad, categoria) in sorted(
+                    totales.items(), key=lambda t: (ORDEN.get(t[1][1], 99), t[0][0].lower())
+                )
             ])
 
         return shopping_list
@@ -168,6 +177,50 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
 
             for recipe_ing in plan.meal.ingredients.all():
                 clave = (recipe_ing.ingredient.name, normalize_unit(recipe_ing.unit))
-                totales[clave] = totales.get(clave, 0) + recipe_ing.quantity * ratio
+                acumulado, _ = totales.get(clave, (0, CATEGORIA_POR_DEFECTO))
+                totales[clave] = (
+                    acumulado + recipe_ing.quantity * ratio,
+                    recipe_ing.ingredient.category,
+                )
 
         return totales
+
+    @staticmethod
+    def _descontar_despensa(group, totales):
+        """Resta lo que ya hay en casa; lo que quede a cero desaparece."""
+        despensa = {
+            (item.name.lower(), item.unit): item.quantity
+            for item in PantryItem.objects.filter(group=group)
+        }
+        if not despensa:
+            return totales
+
+        resultado = {}
+        for (nombre, unidad), (cantidad, categoria) in totales.items():
+            disponible = despensa.get((nombre.lower(), unidad), 0)
+            pendiente = round(cantidad - disponible, 2)
+            if pendiente > 0:
+                resultado[(nombre, unidad)] = (pendiente, categoria)
+        return resultado
+
+class PantryItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    """Lo que el grupo ya tiene en casa."""
+    user_scoped_fields = {'group': lambda qs, user: qs.filter(members=user)}
+
+    class Meta:
+        model = PantryItem
+        fields = ['id', 'group', 'name', 'quantity', 'unit', 'updated_at']
+        read_only_fields = ['updated_at']
+
+
+class ListaCompartidaSerializer(serializers.ModelSerializer):
+    """
+    Versión pública y de solo lectura, para el enlace que se manda a quien va a
+    comprar. No incluye el grupo ni nada que identifique a sus miembros.
+    """
+    items = ShoppingListItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ShoppingList
+        fields = ['start_date', 'end_date', 'items']
+        read_only_fields = fields

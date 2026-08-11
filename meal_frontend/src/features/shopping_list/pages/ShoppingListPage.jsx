@@ -7,9 +7,12 @@ import { useAuth } from '../../auth/hooks/useAuth';
 
 import { BotonPDF } from '../../../components/BotonPDF';
 import { normalizeUnit, UNITS } from '../../../utils/unitConstants';
+import { agruparPorCategoria } from '../../../utils/categorias';
 import {
     ShoppingCartIcon,
     CheckIcon,
+    ShareIcon,
+    ArchiveBoxIcon,
     SparklesIcon,
     FunnelIcon,
     PlusIcon,
@@ -93,6 +96,44 @@ export const ShoppingListPage = () => {
         } catch (error) {
             setShoppingList(previo);
             toast.error(mensajeDeError(error, 'No se pudo guardar el cambio'));
+        }
+    };
+
+    // Pasa el producto a la despensa y lo quita de la lista: es lo que uno
+    // hace al ver "1 kg de arroz" sabiendo que ya lo tiene en casa.
+    const yaLoTengo = async (item) => {
+        try {
+            await api.post('pantry/', {
+                group: activeGroup.id,
+                name: item.name,
+                quantity: item.quantity,
+                unit: item.unit,
+            });
+            await api.delete(`shopping-list-items/${item.id}/`);
+            setShoppingList({
+                ...shoppingList,
+                items: shoppingList.items.filter(i => i.id !== item.id),
+            });
+            toast.exito(`${item.name} guardado en la despensa`);
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo guardar en la despensa'));
+        }
+    };
+
+    const compartirLista = async () => {
+        try {
+            const res = await api.post(`shopping-lists/${shoppingList.id}/share/`);
+            const url = res.data.url;
+
+            // El portapapeles falla si la pestaña no tiene el foco o no hay HTTPS.
+            try {
+                await navigator.clipboard.writeText(url);
+                toast.exito('Enlace copiado. Ya puedes pegarlo donde quieras.');
+            } catch {
+                toast.info(url);
+            }
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo crear el enlace'));
         }
     };
 
@@ -205,6 +246,17 @@ export const ShoppingListPage = () => {
                             </span>
                         </h2>
 
+                        <div className="flex items-center gap-2">
+                        {shoppingList.items.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={compartirLista}
+                                title="Crear un enlace para quien vaya a comprar"
+                                className="text-xs font-bold text-[color:hsl(var(--muted-foreground))] hover:text-[color:hsl(var(--primary))] border border-[color:hsl(var(--border))] hover:border-[color:hsl(var(--primary))]/30 px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
+                            >
+                                <ShareIcon className="w-4 h-4" /> Compartir
+                            </button>
+                        )}
                         {shoppingList.items.length > 0 && (
                             <BotonPDF
                                 componente={DescargaCompraPDF}
@@ -212,11 +264,16 @@ export const ShoppingListPage = () => {
                                 groupName={activeGroup?.name || "Mi Grupo"}
                             />
                         )}
+                        </div>
                     </div>
 
-                    {/* Lista de Items (Ocupando todo el ancho) */}
-                    <div className="grid grid-cols-1 gap-1">
-                        {shoppingList.items.map((item) => (
+                    {/* Agrupada por pasillo, en el orden en que se recorre la tienda */}
+                    {agruparPorCategoria(shoppingList.items).map((pasillo) => (
+                    <div key={pasillo.value} className="grid grid-cols-1 gap-1 mb-4">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[color:hsl(var(--muted-foreground))] px-1 mt-3 flex items-center gap-2">
+                            <span aria-hidden="true">{pasillo.emoji}</span> {pasillo.label}
+                        </h3>
+                        {pasillo.items.map((item) => (
                             <div
                                 key={item.id}
                                 role="checkbox"
@@ -257,6 +314,15 @@ export const ShoppingListPage = () => {
 
                                 {/* Cantidad */}
                                 <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); yaLoTengo(item); }}
+                                        className="p-1.5 rounded-md text-[color:hsl(var(--muted-foreground))] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[color:hsl(var(--primary))] hover:bg-[color:hsl(var(--primary))]/10 transition-all cursor-pointer"
+                                        title="Ya lo tengo: pasar a la despensa"
+                                        aria-label={`Ya tengo ${item.name}: pasar a la despensa`}
+                                    >
+                                        <ArchiveBoxIcon className="w-4 h-4" />
+                                    </button>
                                     {item.is_custom && (
                                         <button
                                             type="button"
@@ -279,6 +345,10 @@ export const ShoppingListPage = () => {
                             </div>
                         ))}
 
+                    </div>
+                    ))}
+
+                    <div className="grid grid-cols-1 gap-1">
                         {/* Estado Vacío */}
                         {shoppingList.items.length === 0 && (
                             <div className="py-16 flex flex-col items-center justify-center text-[color:hsl(var(--muted-foreground))] text-center border-2 border-dashed border-[color:hsl(var(--border))] rounded-2xl mt-4">

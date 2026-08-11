@@ -11,6 +11,8 @@ import { RecipesPage } from "./features/recipes/pages/RecipesPage";
 import { PlannerPage } from "./features/planner/pages/PlannerPage";
 import { CreateRecipePage } from "./features/recipes/pages/CreateRecipePage";
 import { ShoppingListPage } from "./features/shopping_list/pages/ShoppingListPage";
+import { ListaCompartidaPage } from "./features/shopping_list/pages/ListaCompartidaPage";
+import { PantryPage } from "./features/pantry/pages/PantryPage";
 import { LoginPage } from "./features/auth/pages/LoginPage";
 import { RegisterPage } from "./features/auth/pages/RegisterPage";
 import { ForgotPasswordPage } from "./features/auth/pages/ForgotPasswordPage";
@@ -37,6 +39,8 @@ function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/:uid/:token" element={<ResetPasswordPage />} />
+          {/* Pública: la abre quien va a comprar aunque no tenga cuenta */}
+          <Route path="/compra/:token" element={<ListaCompartidaPage />} />
 
           {/* Rutas Privadas */}
           <Route element={<PrivateRoute />}>
@@ -48,6 +52,7 @@ function App() {
               <Route path="/recipes/edit/:id" element={<EditRecipePage />} />
               <Route path="/recipes/:id" element={<RecipeDetailPage />} />
               <Route path="shopping-list" element={<ShoppingListPage />} />
+              <Route path="pantry" element={<PantryPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="groups" element={<GroupsPage />} />
             </Route>

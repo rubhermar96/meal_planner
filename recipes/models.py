@@ -9,6 +9,7 @@ import logging
 import os
 import uuid
 
+from .categorias import CATEGORIAS, CATEGORIA_POR_DEFECTO, sugerir_categoria
 from .units import normalize_unit
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,11 @@ logger = logging.getLogger(__name__)
 
 class Ingredient(models.Model):
     name = models.CharField(max_length=100)
+    # Pasillo del supermercado, para agrupar la lista de la compra.
+    category = models.CharField(
+        max_length=20, choices=CATEGORIAS, default=CATEGORIA_POR_DEFECTO,
+        verbose_name="Categoría",
+    )
     # user=Null -> Ingrediente Global (Agua, Sal)
     # user=User -> Ingrediente Privado
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='ingredients')
@@ -37,6 +43,13 @@ class Ingredient(models.Model):
                 name='ingrediente_global_unico',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        # Al crear uno nuevo intentamos adivinar el pasillo para no dejarlo todo
+        # en "Otros". Si el usuario lo cambia después, no se vuelve a tocar.
+        if not self.pk and self.category == CATEGORIA_POR_DEFECTO:
+            self.category = sugerir_categoria(self.name)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name

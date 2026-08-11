@@ -1,13 +1,19 @@
 from datetime import date, timedelta
 
-from rest_framework import viewsets, status
+from django.conf import settings
+
+from rest_framework import generics, viewsets, status
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from recipes.units import normalize_unit
 from users.models import PlanningGroup
-from .models import DailyPlan, ShoppingList, ShoppingListItem
+from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem
 from .serializers import (
     DailyPlanSerializer,
+    ListaCompartidaSerializer,
+    PantryItemSerializer,
     ShoppingListSerializer,
     ShoppingListItemSerializer,
 )
@@ -161,6 +167,24 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
+    @action(detail=True, methods=['post'])
+    def share(self, request, pk=None):
+        """Genera (o reutiliza) el enlace público de la lista."""
+        lista = self.get_object()
+        token = lista.compartir()
+        return Response({
+            "share_token": str(token),
+            "url": f"{settings.FRONTEND_URL.rstrip('/')}/compra/{token}",
+        })
+
+    @action(detail=True, methods=['post'])
+    def unshare(self, request, pk=None):
+        """Revoca el enlace: quien lo tuviera deja de ver la lista."""
+        lista = self.get_object()
+        lista.dejar_de_compartir()
+        return Response({"status": "El enlace ya no funciona"})
+
+
 class ShoppingListItemViewSet(viewsets.ModelViewSet):
     """
     Items sueltos de la lista de la compra.
@@ -181,3 +205,56 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
         # Todo lo que se crea por esta vía es manual, así que sobrevive a las
         # regeneraciones de la lista.
         serializer.save(is_custom=True)
+
+
+class PantryItemViewSet(viewsets.ModelViewSet):
+    """
+    La despensa del grupo: lo que ya hay en casa.
+
+    Al generar la lista de la compra se descuenta, así que deja de aparecer
+    cada semana el kilo de arroz que sigue en el armario.
+    """
+    queryset = PantryItem.objects.all()
+    serializer_class = PantryItemSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset().filter(group__members=self.request.user)
+        grupo = self.request.query_params.get('group')
+        if grupo:
+            queryset = queryset.filter(group_id=grupo)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        """Si el producto ya está en la despensa, se actualiza en vez de duplicar."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        datos = serializer.validated_data
+        existente = PantryItem.objects.filter(
+            group=datos['group'],
+            name__iexact=datos['name'].strip(),
+            unit=normalize_unit(datos.get('unit') or '') if datos.get('unit') else '',
+        ).first()
+
+        if existente is not None:
+            existente.quantity = datos.get('quantity', existente.quantity)
+            existente.save()
+            return Response(self.get_serializer(existente).data, status=status.HTTP_200_OK)
+
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class ListaCompartidaView(generics.RetrieveAPIView):
+    """
+    Lista de la compra en modo público, para quien va al supermercado sin tener
+    cuenta. Solo lectura y sin datos del grupo ni de sus miembros.
+    """
+    permission_classes = [AllowAny]
+    serializer_class = ListaCompartidaSerializer
+    lookup_field = 'share_token'
+    lookup_url_kwarg = 'token'
+
+    def get_queryset(self):
+        # share_token nulo significa "no compartida": esas no se sirven.
+        return ShoppingList.objects.filter(share_token__isnull=False).prefetch_related('items')

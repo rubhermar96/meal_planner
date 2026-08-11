@@ -10,11 +10,11 @@ Cubren:
 from django.contrib.auth.models import User
 from django.test import override_settings
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from recipes.models import Ingredient, Meal, RecipeIngredient
 from users.models import PlanningGroup
-from .models import DailyPlan, ShoppingList, ShoppingListItem
+from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem
 
 
 def resultados(respuesta):
@@ -384,4 +384,136 @@ class DuplicarComidaTests(BaseDatosDePrueba):
         respuesta = self.client.post(
             f'/api/plans/{ajeno.id}/duplicate/', {'date': '2026-01-08'}, format='json'
         )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class DespensaTests(BaseDatosDePrueba):
+    """Lo que ya hay en casa se descuenta de la lista de la compra."""
+
+    def setUp(self):
+        super().setUp()
+        DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-02', meal=self.mi_receta,
+            meal_slot='LUNCH', target_servings=6,   # 100 g base 2 -> 300 g
+        )
+
+    def _generar(self):
+        return self.client.post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-01', 'end_date': '2026-01-07', 'group': self.mi_grupo.id,
+        }, format='json')
+
+    def _guardar_en_despensa(self, cantidad, unidad='gramos', nombre='Garbanzos'):
+        return self.client.post('/api/pantry/', {
+            'group': self.mi_grupo.id, 'name': nombre, 'quantity': cantidad, 'unit': unidad,
+        }, format='json')
+
+    def test_se_resta_lo_que_ya_hay_en_casa(self):
+        self._guardar_en_despensa(100)
+        items = self._generar().json()['items']
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['quantity'], 200)   # 300 - 100
+
+    def test_si_hay_de_sobra_el_producto_no_aparece(self):
+        self._guardar_en_despensa(500)
+        self.assertEqual(self._generar().json()['items'], [])
+
+    def test_la_despensa_usa_unidades_equivalentes(self):
+        self._guardar_en_despensa(100, unidad='gr')
+        items = self._generar().json()['items']
+        self.assertEqual(items[0]['quantity'], 200)
+
+    def test_una_unidad_distinta_no_se_descuenta(self):
+        # 2 kilos no se restan de 300 gramos: convertir unidades es otra historia.
+        self._guardar_en_despensa(2, unidad='kilogramos')
+        self.assertEqual(self._generar().json()['items'][0]['quantity'], 300)
+
+    def test_anyadir_dos_veces_actualiza_en_vez_de_duplicar(self):
+        self._guardar_en_despensa(100)
+        respuesta = self._guardar_en_despensa(250)
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(PantryItem.objects.filter(group=self.mi_grupo).count(), 1)
+        self.assertEqual(PantryItem.objects.get().quantity, 250)
+
+    def test_no_se_ve_la_despensa_de_otro_grupo(self):
+        PantryItem.objects.create(group=self.grupo_ajeno, name='Secreto', quantity=1, unit='')
+        self.assertEqual(resultados(self.client.get('/api/pantry/')), [])
+
+    def test_no_se_puede_guardar_en_la_despensa_de_otro_grupo(self):
+        respuesta = self.client.post('/api/pantry/', {
+            'group': self.grupo_ajeno.id, 'name': 'Colado', 'quantity': 1, 'unit': 'unidades',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class CategoriasTests(BaseDatosDePrueba):
+    def test_la_lista_lleva_el_pasillo_de_cada_producto(self):
+        pollo = Ingredient.objects.create(name='Pollo', user=self.yo)
+        receta = Meal.objects.create(name='Pollo al horno', user=self.yo, base_servings=2)
+        RecipeIngredient.objects.create(meal=receta, ingredient=pollo, quantity=1, unit='kilogramos')
+        DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-02', meal=receta, meal_slot='LUNCH', target_servings=2,
+        )
+        items = self.client.post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-01', 'end_date': '2026-01-07', 'group': self.mi_grupo.id,
+        }, format='json').json()['items']
+
+        self.assertEqual(items[0]['category'], 'CARNE')
+
+    def test_se_adivina_el_pasillo_al_crear_un_ingrediente(self):
+        for nombre, esperado in [('Lechuga', 'VERDURA'), ('Merluza fresca', 'PESCADO'),
+                                 ('Leche entera', 'LACTEOS'), ('Arroz bomba', 'DESPENSA'),
+                                 ('Cosa rara', 'OTROS')]:
+            with self.subTest(nombre=nombre):
+                creado = self.client.post('/api/ingredients/', {'name': nombre}, format='json')
+                self.assertEqual(creado.json()['category'], esperado)
+
+    def test_el_pasillo_elegido_a_mano_no_se_pisa(self):
+        ingrediente = Ingredient.objects.create(name='Lechuga', user=self.yo, category='CONGELADOS')
+        self.assertEqual(ingrediente.category, 'CONGELADOS')
+
+
+class ListaCompartidaTests(BaseDatosDePrueba):
+    def setUp(self):
+        super().setUp()
+        self.lista = ShoppingList.objects.create(
+            group=self.mi_grupo, start_date='2026-01-01', end_date='2026-01-07'
+        )
+        ShoppingListItem.objects.create(
+            shopping_list=self.lista, name='Garbanzos', quantity=300, unit='gramos'
+        )
+
+    def test_sin_compartir_el_enlace_no_existe(self):
+        anonimo = APIClient()
+        import uuid as _uuid
+        respuesta = anonimo.get(f'/api/shared-list/{_uuid.uuid4()}/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_compartir_devuelve_un_enlace_que_funciona_sin_cuenta(self):
+        compartir = self.client.post(f'/api/shopping-lists/{self.lista.id}/share/')
+        self.assertEqual(compartir.status_code, status.HTTP_200_OK)
+        token = compartir.json()['share_token']
+
+        anonimo = APIClient()
+        publica = anonimo.get(f'/api/shared-list/{token}/')
+        self.assertEqual(publica.status_code, status.HTTP_200_OK)
+        self.assertEqual(publica.json()['items'][0]['name'], 'Garbanzos')
+
+    def test_la_version_publica_no_revela_el_grupo(self):
+        token = self.client.post(f'/api/shopping-lists/{self.lista.id}/share/').json()['share_token']
+        datos = APIClient().get(f'/api/shared-list/{token}/').json()
+        self.assertNotIn('group', datos)
+        self.assertNotIn('Mi casa', str(datos))
+
+    def test_revocar_el_enlace_lo_invalida(self):
+        token = self.client.post(f'/api/shopping-lists/{self.lista.id}/share/').json()['share_token']
+        self.client.post(f'/api/shopping-lists/{self.lista.id}/unshare/')
+
+        respuesta = APIClient().get(f'/api/shared-list/{token}/')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_no_se_puede_compartir_la_lista_de_otro_grupo(self):
+        ajena = ShoppingList.objects.create(
+            group=self.grupo_ajeno, start_date='2026-02-01', end_date='2026-02-07'
+        )
+        respuesta = self.client.post(f'/api/shopping-lists/{ajena.id}/share/')
         self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)

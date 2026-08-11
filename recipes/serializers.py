@@ -25,16 +25,17 @@ class Base64ImageField(serializers.ImageField):
 class IngredientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ingredient
-        fields = ['id', 'name', 'user']
+        fields = ['id', 'name', 'user', 'category']
         read_only_fields = ['user']
 
 class RecipeIngredientSerializer(serializers.ModelSerializer):
     ingredient_name = serializers.ReadOnlyField(source='ingredient.name')
+    ingredient_category = serializers.ReadOnlyField(source='ingredient.category')
     unit = serializers.CharField() 
     
     class Meta:
         model = RecipeIngredient
-        fields = ['id', 'ingredient', 'ingredient_name', 'quantity', 'unit']
+        fields = ['id', 'ingredient', 'ingredient_name', 'ingredient_category', 'quantity', 'unit']
 
 class MealSerializer(serializers.ModelSerializer):
     ingredients = RecipeIngredientSerializer(many=True)

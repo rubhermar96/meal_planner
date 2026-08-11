@@ -2,7 +2,13 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from recipes.views import MealViewSet, IngredientViewSet, MediaProxyView
-from planner.views import DailyPlanViewSet, ShoppingListViewSet, ShoppingListItemViewSet
+from planner.views import (
+    DailyPlanViewSet,
+    ShoppingListViewSet,
+    ShoppingListItemViewSet,
+    PantryItemViewSet,
+    ListaCompartidaView,
+)
 from users.views import (
     RegisterView,
     UserViewSet,
@@ -21,6 +27,7 @@ router.register(r'ingredients', IngredientViewSet)
 router.register(r'plans', DailyPlanViewSet)
 router.register(r'shopping-lists', ShoppingListViewSet)
 router.register(r'shopping-list-items', ShoppingListItemViewSet)
+router.register(r'pantry', PantryItemViewSet)
 router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
 router.register(r'invitations', GroupInvitationViewSet, basename='invitation')
@@ -34,5 +41,6 @@ urlpatterns = [
     path('api/password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
     path('api/password-reset/confirm/', PasswordResetConfirmView.as_view(),
          name='password_reset_confirm'),
+    path('api/shared-list/<uuid:token>/', ListaCompartidaView.as_view(), name='shared_list'),
     path('api/media-proxy/<path:filepath>', MediaProxyView.as_view(), name='media_proxy'),
 ]
