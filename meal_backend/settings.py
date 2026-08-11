@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'planner',
     'users',
     'recipes',
+    'precios',
 
     'django_cleanup.apps.CleanupConfig', # Should be placed last
 ]

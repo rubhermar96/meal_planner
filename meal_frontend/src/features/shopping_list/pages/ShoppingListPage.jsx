@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/hooks/useAuth';
 import { BotonPDF } from '../../../components/BotonPDF';
 import { normalizeUnit, UNITS } from '../../../utils/unitConstants';
 import { agruparPorCategoria } from '../../../utils/categorias';
+import { SelectorProductoModal } from '../components/SelectorProductoModal';
 import {
     ShoppingCartIcon,
     CheckIcon,
@@ -35,6 +36,8 @@ export const ShoppingListPage = () => {
     const [shoppingList, setShoppingList] = useState(null);
     const [loading, setLoading] = useState(false);
     const [nuevoProducto, setNuevoProducto] = useState({ name: '', quantity: '', unit: 'unidades' });
+    // Línea a la que se le está eligiendo producto de supermercado
+    const [emparejando, setEmparejando] = useState(null);
 
     // Al abrir la página (o al cambiar de fechas/grupo) recuperamos la lista ya
     // generada para ese rango, en vez de partir de cero cada vez.
@@ -239,11 +242,27 @@ export const ShoppingListPage = () => {
 
                     {/* Cabecera de la Lista */}
                     <div className="flex items-center justify-between border-b border-[color:hsl(var(--border))] pb-4 mb-2">
-                        <h2 className="text-xl font-bold text-[color:hsl(var(--foreground))] flex items-center gap-3">
+                        <h2 className="text-xl font-bold text-[color:hsl(var(--foreground))] flex items-center gap-3 flex-wrap">
                             Productos
                             <span className="bg-[color:hsl(var(--secondary))] text-[color:hsl(var(--secondary-foreground))] text-sm font-bold px-2.5 py-0.5 rounded-full shadow-sm">
                                 {shoppingList.items.length}
                             </span>
+
+                            {shoppingList.coste_estimado && (
+                                <span
+                                    className="text-sm font-mono font-bold text-[color:hsl(var(--primary))]"
+                                    title={shoppingList.coste_estimado.lineas_sin_precio > 0
+                                        ? `${shoppingList.coste_estimado.lineas_sin_precio} productos sin precio: el total real será mayor`
+                                        : 'Todos los productos tienen precio'}
+                                >
+                                    ≈ {shoppingList.coste_estimado.total.toFixed(2)} €
+                                    {shoppingList.coste_estimado.lineas_sin_precio > 0 && (
+                                        <span className="ml-1 font-sans font-normal text-xs text-[color:hsl(var(--muted-foreground))]">
+                                            (faltan {shoppingList.coste_estimado.lineas_sin_precio})
+                                        </span>
+                                    )}
+                                </span>
+                            )}
                         </h2>
 
                         <div className="flex items-center gap-2">
@@ -341,6 +360,21 @@ export const ShoppingListPage = () => {
                                     >
                                         {item.quantity} {normalizeUnit(item.unit)}
                                     </div>
+
+                                    {/* Precio estimado, o invitación a emparejarlo */}
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); setEmparejando(item); }}
+                                        title={item.producto
+                                            ? `${item.producto.nombre} · pulsa para cambiarlo`
+                                            : 'Elegir el producto de Mercadona para saber el precio'}
+                                        className={`text-xs font-mono font-bold px-2 py-1 rounded-md transition-colors cursor-pointer shrink-0 w-20 text-right ${item.coste != null
+                                            ? 'text-[color:hsl(var(--primary))] hover:bg-[color:hsl(var(--primary))]/10'
+                                            : 'text-[color:hsl(var(--muted-foreground))]/60 hover:text-[color:hsl(var(--primary))] hover:bg-[color:hsl(var(--primary))]/10'
+                                            }`}
+                                    >
+                                        {item.coste != null ? `${item.coste.toFixed(2)} €` : '— €'}
+                                    </button>
                                 </div>
                             </div>
                         ))}
@@ -404,6 +438,14 @@ export const ShoppingListPage = () => {
                         </div>
                     </form>
                 </div>
+            )}
+
+            {emparejando && (
+                <SelectorProductoModal
+                    item={emparejando}
+                    onClose={() => setEmparejando(null)}
+                    onEmparejado={cargarListaExistente}
+                />
             )}
         </div>
     );

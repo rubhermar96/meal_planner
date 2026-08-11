@@ -24,7 +24,13 @@ class IngredientViewSet(viewsets.ModelViewSet):
 
         if self.request.method in SAFE_METHODS:
             # Globales (user=None) O Míos (user=yo)
-            return Ingredient.objects.filter(Q(user__isnull=True) | Q(user=user)).distinct()
+            visibles = Ingredient.objects.filter(Q(user__isnull=True) | Q(user=user)).distinct()
+
+            buscado = self.request.query_params.get('search')
+            if buscado:
+                visibles = visibles.filter(name__icontains=buscado)
+
+            return visibles
 
         # Para escritura los globales quedan fuera: los comparten todos los
         # usuarios, así que renombrarlos o borrarlos afectaría a la biblioteca

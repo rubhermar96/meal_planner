@@ -9,6 +9,7 @@ from planner.views import (
     PantryItemViewSet,
     ListaCompartidaView,
 )
+from precios.views import EquivalenciaViewSet, buscar as buscar_precios
 from users.views import (
     RegisterView,
     UserViewSet,
@@ -31,6 +32,7 @@ router.register(r'pantry', PantryItemViewSet)
 router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
 router.register(r'invitations', GroupInvitationViewSet, basename='invitation')
+router.register(r'equivalencias', EquivalenciaViewSet, basename='equivalencia')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -41,6 +43,7 @@ urlpatterns = [
     path('api/password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
     path('api/password-reset/confirm/', PasswordResetConfirmView.as_view(),
          name='password_reset_confirm'),
+    path('api/precios/buscar/', buscar_precios, name='buscar_precios'),
     path('api/shared-list/<uuid:token>/', ListaCompartidaView.as_view(), name='shared_list'),
     path('api/media-proxy/<path:filepath>', MediaProxyView.as_view(), name='media_proxy'),
 ]

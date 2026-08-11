@@ -3,6 +3,7 @@ from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem, Meal
 from recipes.serializers import MealSerializer
 from recipes.categorias import CATEGORIA_POR_DEFECTO, ORDEN
 from recipes.units import normalize_unit
+from precios.servicio import productos_por_nombre
 from django.db import transaction
 
 
@@ -67,6 +68,11 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
         return data
 
 class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    # Se rellenan desde ShoppingListSerializer, que resuelve los precios de toda
+    # la lista de una vez. Nulo significa "no lo sabemos", no "cero".
+    coste = serializers.SerializerMethodField()
+    producto = serializers.SerializerMethodField()
+
     """
     Se usa anidado (solo lectura) dentro de ShoppingListSerializer y también
     suelto en /api/shopping-list-items/, que es lo que permite marcar un
@@ -79,11 +85,34 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
     class Meta:
         model = ShoppingListItem
         fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'is_purchased',
-                  'is_custom', 'category']
+                  'is_custom', 'category', 'coste', 'producto']
         read_only_fields = ['is_custom']  # Lo decide la vista, no el cliente
 
+    def _producto_de(self, obj):
+        productos = self.context.get('productos_por_nombre') or {}
+        return productos.get((obj.name or '').strip().lower())
+
+    def get_coste(self, obj):
+        producto = self._producto_de(obj)
+        if producto is None:
+            return None
+        return producto.coste_de(obj.quantity, obj.unit)
+
+    def get_producto(self, obj):
+        producto = self._producto_de(obj)
+        if producto is None:
+            return None
+        return {
+            'id': producto.id,
+            'nombre': producto.nombre,
+            'precio_referencia': producto.precio_referencia,
+            'unidad_referencia': producto.unidad_referencia,
+            'actualizado_en': producto.actualizado_en,
+        }
+
 class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
-    items = ShoppingListItemSerializer(many=True, read_only=True)
+    items = serializers.SerializerMethodField()
+    coste_estimado = serializers.SerializerMethodField()
 
     # Estos campos ya existen en el modelo, así que DRF los usará para validar
     # que vengan en el JSON (start_date, end_date, group).
@@ -92,8 +121,48 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
 
     class Meta:
         model = ShoppingList
-        fields = ['id', 'start_date', 'end_date', 'group', 'items', 'created_at']
+        fields = ['id', 'start_date', 'end_date', 'group', 'items', 'created_at',
+                  'coste_estimado']
         read_only_fields = ['items', 'created_at'] # Items se generan solos
+
+    def _productos(self, obj):
+        """Precios de toda la lista en una sola consulta, no uno por línea."""
+        if not hasattr(self, '_cache_productos'):
+            self._cache_productos = productos_por_nombre(
+                [item.name for item in obj.items.all()]
+            )
+        return self._cache_productos
+
+    def get_items(self, obj):
+        contexto = dict(self.context, productos_por_nombre=self._productos(obj))
+        return ShoppingListItemSerializer(obj.items.all(), many=True, context=contexto).data
+
+    def get_coste_estimado(self, obj):
+        """
+        Suma de lo que sí sabemos. Se acompaña de cuántas líneas quedan sin
+        precio, para que nadie lea el total como si fuera la compra entera.
+        """
+        productos = self._productos(obj)
+        total = 0
+        con_precio = sin_precio = 0
+
+        for item in obj.items.all():
+            producto = productos.get((item.name or '').strip().lower())
+            coste = producto.coste_de(item.quantity, item.unit) if producto else None
+            if coste is None:
+                sin_precio += 1
+            else:
+                total += coste
+                con_precio += 1
+
+        if con_precio == 0:
+            return None
+
+        return {
+            'total': round(total, 2),
+            'lineas_con_precio': con_precio,
+            'lineas_sin_precio': sin_precio,
+        }
 
     def validate(self, data):
         start_date = data.get('start_date', getattr(self.instance, 'start_date', None))
