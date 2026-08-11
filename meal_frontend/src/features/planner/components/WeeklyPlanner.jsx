@@ -8,6 +8,7 @@ import { RecipeSelectorModal } from '../../recipes/components/RecipeSelectorModa
 import { EditPlanModal } from './EditPlanModal';
 import {
     BuildingStorefrontIcon,
+    DocumentDuplicateIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
     CalendarIcon,
@@ -71,7 +72,7 @@ const PlanCard = ({ plan, onEditar }) => {
 };
 
 export const WeeklyPlanner = () => {
-    const { weekDays, nextWeek, prevWeek, goToToday, startDate, endDate, format, es } = useWeeklyCalendar();
+    const { weekDays, nextWeek, prevWeek, goToToday, startDate, endDate, format, es, subWeeks } = useWeeklyCalendar();
     const { activeGroup } = useAuth();
     const toast = useToast();
     const [plans, setPlans] = useState([]);
@@ -151,6 +152,32 @@ export const WeeklyPlanner = () => {
         }
     };
 
+    // Copia la semana anterior sobre la que se está viendo.
+    const copiarSemanaAnterior = async () => {
+        if (!groupId) return;
+
+        const semanaAnterior = format(subWeeks(startDate, 1), 'yyyy-MM-dd');
+        try {
+            const res = await api.post('plans/copy_week/', {
+                group: groupId,
+                source_start: semanaAnterior,
+                target_start: startStr,
+            });
+
+            const { copiados, omitidos } = res.data;
+            if (copiados === 0 && omitidos === 0) {
+                toast.info('La semana anterior está vacía, no hay nada que copiar.');
+            } else if (copiados === 0) {
+                toast.info('Ya tenías planificadas esas comidas.');
+            } else {
+                toast.exito(`${copiados} comida${copiados === 1 ? '' : 's'} copiada${copiados === 1 ? '' : 's'} de la semana anterior.`);
+            }
+            fetchPlans();
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo copiar la semana'));
+        }
+    };
+
     const handleDeletePlan = async (planId) => {
         try {
             await api.delete(`plans/${planId}/`);
@@ -174,10 +201,20 @@ export const WeeklyPlanner = () => {
                         </h2>
                     </div>
 
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={copiarSemanaAnterior}
+                            title="Copiar la planificación de la semana anterior"
+                            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[color:hsl(var(--muted-foreground))] hover:text-[color:hsl(var(--primary))] border border-[color:hsl(var(--border))] rounded-lg hover:border-[color:hsl(var(--primary))]/40 transition-colors cursor-pointer"
+                        >
+                            <DocumentDuplicateIcon className="w-4 h-4" /> Copiar semana anterior
+                        </button>
+
                     <div className="flex items-center gap-1 bg-[color:hsl(var(--background))] rounded-lg border border-[color:hsl(var(--border))] p-1 shadow-sm">
                         <button onClick={prevWeek} className="p-1.5 hover:bg-[color:hsl(var(--muted))] rounded-md transition-colors"><ChevronLeftIcon className="w-4 h-4" /></button>
                         <button onClick={goToToday} className="px-3 py-1 text-xs font-bold text-[color:hsl(var(--primary))] hover:bg-[color:hsl(var(--primary))]/10 rounded-md transition-colors">Hoy</button>
                         <button onClick={nextWeek} className="p-1.5 hover:bg-[color:hsl(var(--muted))] rounded-md transition-colors"><ChevronRightIcon className="w-4 h-4" /></button>
+                    </div>
                     </div>
                 </div>
 
@@ -323,6 +360,8 @@ export const WeeklyPlanner = () => {
                     onClose={() => setAddingSlot(null)}
                     onSave={handleSaveMeal}
                     date={format(addingSlot.date, 'dd/MM/yyyy')}
+                    fecha={format(addingSlot.date, 'yyyy-MM-dd')}
+                    groupId={groupId}
                     slotLabel={addingSlot.slotLabel}
                 />
             )}
@@ -334,6 +373,7 @@ export const WeeklyPlanner = () => {
                     plan={editingPlan}
                     onUpdate={handleUpdatePlan}
                     onDelete={handleDeletePlan}
+                    onDuplicado={fetchPlans}
                 />
             )}
         </>

@@ -54,6 +54,16 @@ class MealViewSet(viewsets.ModelViewSet):
     queryset = Meal.objects.all()
     serializer_class = MealSerializer
 
+    def _recetas_visibles(self):
+        """Las mías y las de quienes comparten grupo conmigo."""
+        user = self.request.user
+        return (
+            Meal.objects
+            .filter(Q(user=user) | Q(user__planning_groups__members=user))
+            .distinct()
+            .prefetch_related('ingredients__ingredient', 'favorited_by')
+        )
+
     def get_queryset(self):
         user = self.request.user
         if not user.is_authenticated:
@@ -61,24 +71,29 @@ class MealViewSet(viewsets.ModelViewSet):
 
         # El prefetch evita una consulta por receta (y otra por ingrediente)
         # al serializar la lista completa.
-        propias = Meal.objects.filter(user=user).prefetch_related('ingredients__ingredient')
+        propias = (
+            Meal.objects.filter(user=user)
+            .prefetch_related('ingredients__ingredient', 'favorited_by')
+        )
 
         # Editar o borrar sigue estando limitado a las recetas propias: las de
         # los compañeros se ven y se copian, pero no se tocan.
         if self.request.method not in SAFE_METHODS:
             return propias
 
+        scope = self.request.query_params.get('scope')
+
         # ?scope=mine para la pestaña "Solo mías"
-        if self.request.query_params.get('scope') == 'mine':
+        if scope == 'mine':
             return propias
 
-        # Por defecto, las mías y las de quienes comparten grupo conmigo.
-        return (
-            Meal.objects
-            .filter(Q(user=user) | Q(user__planning_groups__members=user))
-            .distinct()
-            .prefetch_related('ingredients__ingredient')
-        )
+        visibles = self._recetas_visibles()
+
+        # ?scope=favorites para la pestaña "Favoritas"
+        if scope == 'favorites':
+            return visibles.filter(favorited_by=user)
+
+        return visibles
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -154,6 +169,21 @@ class MealViewSet(viewsets.ModelViewSet):
                 )
 
         return Response({"status": "Receta importada correctamente", "new_id": new_meal.id})
+
+    @action(detail=True, methods=['post'])
+    def toggle_favorite(self, request, pk=None):
+        """Marca o desmarca la receta como favorita para quien la pide."""
+        # No vale get_object(): al ser POST, get_queryset() solo devuelve las
+        # propias, y también se pueden marcar las de un compañero de grupo.
+        meal = get_object_or_404(self._recetas_visibles(), pk=pk)
+
+        if meal.favorited_by.filter(pk=request.user.pk).exists():
+            meal.favorited_by.remove(request.user)
+            return Response({"is_favorite": False})
+
+        meal.favorited_by.add(request.user)
+        return Response({"is_favorite": True})
+
 
 class MediaProxyView(APIView):
     """

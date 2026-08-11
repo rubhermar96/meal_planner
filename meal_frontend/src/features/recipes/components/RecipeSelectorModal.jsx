@@ -10,9 +10,11 @@ import {
     CalendarIcon,
     UsersIcon,
     PlusIcon,
+    ClockIcon,
+    StarIcon,
 } from '@heroicons/react/24/outline';
 
-export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }) => {
+export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel, groupId, fecha }) => {
     const [activeTab, setActiveTab] = useState('recipes'); // 'recipes' | 'out'
     const [recipes, setRecipes] = useState([]);
     const [search, setSearch] = useState("");
@@ -22,6 +24,8 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
 
     // Datos para Receta (Raciones objetivo)
     const [servings, setServings] = useState(2);
+    // Cuándo se planificó cada receta por última vez: {idReceta: 'AAAA-MM-DD'}
+    const [ultimaVez, setUltimaVez] = useState({});
     const toast = useToast();
 
     // Declarado antes del efecto que lo usa.
@@ -36,17 +40,54 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
         }
     }, [toast]);
 
+    // Últimas semanas de planificación, para avisar de lo que se acaba de comer.
+    const fetchHistorial = useCallback(async () => {
+        if (!groupId || !fecha) return;
+
+        const hasta = new Date(fecha);
+        const desde = new Date(hasta);
+        desde.setDate(desde.getDate() - 21);
+        const iso = d => d.toISOString().slice(0, 10);
+
+        try {
+            const res = await api.get('plans/', {
+                params: { group: groupId, start_date: iso(desde), end_date: iso(hasta) },
+            });
+            // Nos quedamos con la fecha más reciente de cada receta.
+            const porReceta = {};
+            for (const plan of listaDe(res)) {
+                if (!plan.meal) continue;
+                if (!porReceta[plan.meal] || plan.date > porReceta[plan.meal]) {
+                    porReceta[plan.meal] = plan.date;
+                }
+            }
+            setUltimaVez(porReceta);
+        } catch {
+            // Es solo un aviso de ayuda: si falla, el selector sigue sirviendo.
+        }
+    }, [groupId, fecha]);
+
     // Carga inicial de datos: el modal se monta al abrirse, así que esto se
     // ejecuta una vez por apertura. La regla avisa porque la petición acaba
     // guardando en el estado, que es justo lo que se espera de una carga.
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         fetchRecipes();
-    }, [fetchRecipes]);
+        fetchHistorial();
+    }, [fetchRecipes, fetchHistorial]);
 
-    const filteredRecipes = recipes.filter(r =>
-        r.name.toLowerCase().includes(search.toLowerCase())
-    );
+    /** Días desde la última vez que se planificó, o null si no consta. */
+    const diasDesde = (mealId) => {
+        const cuando = ultimaVez[mealId];
+        if (!cuando || !fecha) return null;
+        const dias = Math.round((new Date(fecha) - new Date(cuando)) / 86400000);
+        return dias >= 0 ? dias : null;
+    };
+
+    const filteredRecipes = recipes
+        .filter(r => r.name.toLowerCase().includes(search.toLowerCase()))
+        // Las favoritas primero: son las que más se repiten.
+        .sort((a, b) => (b.is_favorite === true) - (a.is_favorite === true));
 
     const handleSaveRecipe = (meal) => {
         onSave({
@@ -168,11 +209,29 @@ export const RecipeSelectorModal = ({ isOpen, onClose, onSave, date, slotLabel }
                                             </div>
 
                                             <div className="flex-1 min-w-0">
-                                                <span className="font-bold text-[color:hsl(var(--foreground))] group-hover:text-[color:hsl(var(--primary))] block text-sm truncate transition-colors">
-                                                    {meal.name}
+                                                <span className="font-bold text-[color:hsl(var(--foreground))] group-hover:text-[color:hsl(var(--primary))] text-sm truncate transition-colors flex items-center gap-1.5">
+                                                    {meal.is_favorite && (
+                                                        <StarIcon className="w-3.5 h-3.5 text-amber-500 shrink-0" title="Favorita" />
+                                                    )}
+                                                    <span className="truncate">{meal.name}</span>
                                                 </span>
-                                                <span className="text-xs text-[color:hsl(var(--muted-foreground))] flex items-center gap-1">
-                                                    <UsersIcon className="w-3 h-3" /> {meal.base_servings} rac. base
+                                                <span className="text-xs text-[color:hsl(var(--muted-foreground))] flex items-center gap-2 flex-wrap">
+                                                    <span className="flex items-center gap-1">
+                                                        <UsersIcon className="w-3 h-3" /> {meal.base_servings} rac. base
+                                                    </span>
+                                                    {(() => {
+                                                        // Evita repetir el mismo plato dos días seguidos sin darse cuenta.
+                                                        const dias = diasDesde(meal.id);
+                                                        if (dias === null || dias > 14) return null;
+                                                        const texto = dias === 0 ? 'hoy'
+                                                            : dias === 1 ? 'ayer'
+                                                            : `hace ${dias} días`;
+                                                        return (
+                                                            <span className={`flex items-center gap-1 font-medium ${dias <= 3 ? 'text-amber-600 dark:text-amber-400' : ''}`}>
+                                                                <ClockIcon className="w-3 h-3" /> {texto}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </span>
                                             </div>
 

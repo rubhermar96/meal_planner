@@ -10,6 +10,7 @@ import {
     BuildingStorefrontIcon,
     UsersIcon,
     BookmarkIcon,
+    DocumentDuplicateIcon,
     CheckBadgeIcon
 } from '@heroicons/react/24/outline';
 import { BotonPDF } from '../../../components/BotonPDF';
@@ -18,13 +19,15 @@ import { normalizeUnit } from '../../../utils/unitConstants';
 // La librería de PDF solo se descarga cuando se pulsa el botón.
 const DescargaRecetaPDF = lazy(() => import('../../recipes/components/DescargaRecetaPDF'));
 
-export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => {
+export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete, onDuplicado }) => {
     const { user } = useAuth();
     const toast = useToast();
 
     // Estado local
     const [servings, setServings] = useState(2);
     const [isImporting, setIsImporting] = useState(false);
+    const [duplicando, setDuplicando] = useState(false);
+    const [fechaDestino, setFechaDestino] = useState('');
 
     // EFECTO: Sincronizar estado
     useEffect(() => {
@@ -53,6 +56,24 @@ export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => 
     const handleDelete = () => {
         if (confirm("¿Seguro que quieres borrar esta comida de la planificación?")) {
             onDelete(plan.id);
+        }
+    };
+
+    // Copiar esta comida a otro día: repetir un plato en la semana era volver
+    // a buscarlo en el selector y ajustar las raciones otra vez.
+    const handleDuplicar = async () => {
+        if (!fechaDestino) return;
+        setDuplicando(true);
+        try {
+            await api.post(`plans/${plan.id}/duplicate/`, { date: fechaDestino });
+            toast.exito('Comida copiada a ese día');
+            setFechaDestino('');
+            onDuplicado?.();
+            onClose();
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo copiar la comida'));
+        } finally {
+            setDuplicando(false);
         }
     };
 
@@ -246,6 +267,27 @@ export const EditPlanModal = ({ isOpen, onClose, plan, onUpdate, onDelete }) => 
                     )}
 
                     <div className="flex gap-3">
+                        {/* Copiar a otro día */}
+                        <div className="flex items-center gap-2 mr-auto">
+                            <label htmlFor="fecha-destino" className="sr-only">Copiar a otro día</label>
+                            <input
+                                id="fecha-destino"
+                                type="date"
+                                value={fechaDestino}
+                                onChange={e => setFechaDestino(e.target.value)}
+                                className="input text-xs py-1.5 px-2 bg-[color:hsl(var(--background))] w-36"
+                            />
+                            <button
+                                type="button"
+                                onClick={handleDuplicar}
+                                disabled={!fechaDestino || duplicando}
+                                title="Copiar esta comida a otro día"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border border-[color:hsl(var(--border))] text-[color:hsl(var(--muted-foreground))] hover:text-[color:hsl(var(--primary))] hover:border-[color:hsl(var(--primary))]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                <DocumentDuplicateIcon className="w-4 h-4" /> Copiar
+                            </button>
+                        </div>
+
                         {/* Botón Eliminar */}
                         <button
                             onClick={handleDelete}

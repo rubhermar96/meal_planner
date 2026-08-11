@@ -1,7 +1,10 @@
+from datetime import date, timedelta
+
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from django.db import transaction
+
+from users.models import PlanningGroup
 from .models import DailyPlan, ShoppingList, ShoppingListItem
 from .serializers import (
     DailyPlanSerializer,
@@ -31,6 +34,92 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         if start_date and end_date:
             queryset = queryset.filter(date__range=[start_date, end_date])
         return queryset
+
+    @action(detail=False, methods=['post'])
+    def copy_week(self, request):
+        """
+        Copia la planificación de una semana a otra.
+
+        Planificar cada semana desde cero, casilla a casilla, era el mayor coste
+        de uso de la aplicación: en la práctica se repiten muchos platos.
+        """
+        grupo = PlanningGroup.objects.filter(
+            pk=request.data.get('group'), members=request.user
+        ).first()
+        if grupo is None:
+            return Response({"group": ["Selecciona un grupo al que pertenezcas."]}, status=400)
+
+        try:
+            origen = date.fromisoformat(request.data['source_start'])
+            destino = date.fromisoformat(request.data['target_start'])
+        except (KeyError, TypeError, ValueError):
+            return Response(
+                {"error": "Indica source_start y target_start con formato AAAA-MM-DD."},
+                status=400,
+            )
+
+        if origen == destino:
+            return Response({"error": "El origen y el destino son la misma semana."}, status=400)
+
+        desplazamiento = destino - origen
+        originales = DailyPlan.objects.filter(
+            group=grupo, date__range=[origen, origen + timedelta(days=6)]
+        )
+
+        # Lo que ya hay en la semana destino, para no duplicar si se pulsa dos veces.
+        existentes = {
+            (p.date, p.meal_slot, p.meal_id, p.custom_name)
+            for p in DailyPlan.objects.filter(
+                group=grupo, date__range=[destino, destino + timedelta(days=6)]
+            )
+        }
+
+        nuevos = []
+        for plan in originales:
+            fecha = plan.date + desplazamiento
+            if (fecha, plan.meal_slot, plan.meal_id, plan.custom_name) in existentes:
+                continue
+            nuevos.append(DailyPlan(
+                group=grupo,
+                date=fecha,
+                meal=plan.meal,
+                meal_slot=plan.meal_slot,
+                target_servings=plan.target_servings,
+                is_eating_out=plan.is_eating_out,
+                custom_name=plan.custom_name,
+            ))
+
+        DailyPlan.objects.bulk_create(nuevos)
+
+        return Response({
+            "copiados": len(nuevos),
+            "omitidos": originales.count() - len(nuevos),
+        }, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def duplicate(self, request, pk=None):
+        """Copia una comida a otro día (y opcionalmente a otra franja)."""
+        original = self.get_object()
+
+        try:
+            fecha = date.fromisoformat(request.data['date'])
+        except (KeyError, TypeError, ValueError):
+            return Response({"error": "Indica la fecha con formato AAAA-MM-DD."}, status=400)
+
+        franja = request.data.get('meal_slot', original.meal_slot)
+
+        copia = DailyPlan.objects.create(
+            group=original.group,
+            date=fecha,
+            meal=original.meal,
+            meal_slot=franja,
+            target_servings=original.target_servings,
+            is_eating_out=original.is_eating_out,
+            custom_name=original.custom_name,
+        )
+        serializer = self.get_serializer(copia)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
 
 class ShoppingListViewSet(viewsets.ModelViewSet):
     queryset = ShoppingList.objects.all()

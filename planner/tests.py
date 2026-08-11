@@ -288,3 +288,100 @@ class ShoppingListItemTests(BaseDatosDePrueba):
         )
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
         self.assertEqual([l['id'] for l in resultados(respuesta)], [self.lista['id']])
+
+
+class CopiarSemanaTests(BaseDatosDePrueba):
+    """Planificar cada semana desde cero era el mayor coste de uso."""
+
+    def setUp(self):
+        super().setUp()
+        # Semana del 5 al 11 de enero de 2026 (lunes a domingo)
+        DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-05', meal=self.mi_receta,
+            meal_slot='LUNCH', target_servings=4,
+        )
+        DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-07', meal=None, meal_slot='DINNER',
+            is_eating_out=True, custom_name='Pizzería',
+        )
+
+    def _copiar(self, origen='2026-01-05', destino='2026-01-12', grupo=None):
+        return self.client.post('/api/plans/copy_week/', {
+            'group': grupo if grupo is not None else self.mi_grupo.id,
+            'source_start': origen,
+            'target_start': destino,
+        }, format='json')
+
+    def test_copia_la_semana_entera_manteniendo_el_dia(self):
+        respuesta = self._copiar()
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(respuesta.json()['copiados'], 2)
+
+        # El lunes sigue siendo lunes: +7 días exactos
+        copiado = DailyPlan.objects.get(group=self.mi_grupo, date='2026-01-12')
+        self.assertEqual(copiado.meal, self.mi_receta)
+        self.assertEqual(copiado.target_servings, 4)
+
+    def test_se_conservan_las_comidas_fuera_de_casa(self):
+        self._copiar()
+        fuera = DailyPlan.objects.get(group=self.mi_grupo, date='2026-01-14')
+        self.assertTrue(fuera.is_eating_out)
+        self.assertEqual(fuera.custom_name, 'Pizzería')
+        self.assertIsNone(fuera.meal)
+
+    def test_copiar_dos_veces_no_duplica(self):
+        self._copiar()
+        segunda = self._copiar()
+        self.assertEqual(segunda.json()['copiados'], 0)
+        self.assertEqual(segunda.json()['omitidos'], 2)
+        self.assertEqual(DailyPlan.objects.filter(group=self.mi_grupo).count(), 4)
+
+    def test_no_se_puede_copiar_en_el_grupo_de_otro(self):
+        respuesta = self._copiar(grupo=self.grupo_ajeno.id)
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(DailyPlan.objects.filter(group=self.grupo_ajeno).exists())
+
+    def test_una_fecha_mal_escrita_da_error_claro(self):
+        respuesta = self._copiar(origen='cinco de enero')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('AAAA-MM-DD', respuesta.json()['error'])
+
+    def test_no_se_copia_una_semana_sobre_si_misma(self):
+        respuesta = self._copiar(destino='2026-01-05')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class DuplicarComidaTests(BaseDatosDePrueba):
+    def setUp(self):
+        super().setUp()
+        self.plan = DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-05', meal=self.mi_receta,
+            meal_slot='LUNCH', target_servings=3,
+        )
+
+    def test_se_duplica_a_otro_dia(self):
+        respuesta = self.client.post(
+            f'/api/plans/{self.plan.id}/duplicate/', {'date': '2026-01-08'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+
+        copia = DailyPlan.objects.get(date='2026-01-08')
+        self.assertEqual(copia.meal, self.mi_receta)
+        self.assertEqual(copia.target_servings, 3)
+        self.assertEqual(copia.meal_slot, 'LUNCH')
+
+    def test_se_puede_cambiar_de_franja(self):
+        self.client.post(
+            f'/api/plans/{self.plan.id}/duplicate/',
+            {'date': '2026-01-08', 'meal_slot': 'DINNER'}, format='json'
+        )
+        self.assertEqual(DailyPlan.objects.get(date='2026-01-08').meal_slot, 'DINNER')
+
+    def test_no_se_puede_duplicar_el_plan_de_otro_grupo(self):
+        ajeno = DailyPlan.objects.create(
+            group=self.grupo_ajeno, date='2026-01-05', meal=self.receta_ajena, meal_slot='LUNCH',
+        )
+        respuesta = self.client.post(
+            f'/api/plans/{ajeno.id}/duplicate/', {'date': '2026-01-08'}, format='json'
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)

@@ -319,3 +319,45 @@ class ImagenDeRecetaTests(APITestCase):
             )
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
         self.assertFalse(Meal.objects.get(pk=meal_id).image)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class FavoritasTests(APITestCase):
+    def setUp(self):
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.companyero = User.objects.create_user('companyero', 'c@correo.com', 'ClaveSegura123')
+
+        grupo = PlanningGroup.objects.create(name='Piso')
+        grupo.members.add(self.yo, self.companyero)
+
+        self.mia = Meal.objects.create(name='Mi tortilla', user=self.yo, base_servings=2)
+        self.suya = Meal.objects.create(name='Su lasaña', user=self.companyero, base_servings=4)
+
+        self.client.force_authenticate(user=self.yo)
+
+    def test_marcar_y_desmarcar(self):
+        marcar = self.client.post(f'/api/meals/{self.mia.id}/toggle_favorite/')
+        self.assertTrue(marcar.json()['is_favorite'])
+        self.assertTrue(self.mia.favorited_by.filter(pk=self.yo.pk).exists())
+
+        desmarcar = self.client.post(f'/api/meals/{self.mia.id}/toggle_favorite/')
+        self.assertFalse(desmarcar.json()['is_favorite'])
+        self.assertFalse(self.mia.favorited_by.exists())
+
+    def test_se_puede_marcar_la_receta_de_un_companyero(self):
+        respuesta = self.client.post(f'/api/meals/{self.suya.id}/toggle_favorite/')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertTrue(self.suya.favorited_by.filter(pk=self.yo.pk).exists())
+
+    def test_el_filtro_de_favoritas(self):
+        self.client.post(f'/api/meals/{self.suya.id}/toggle_favorite/')
+        nombres = {m['name'] for m in resultados(self.client.get('/api/meals/?scope=favorites'))}
+        self.assertEqual(nombres, {'Su lasaña'})
+
+    def test_las_favoritas_son_de_cada_uno(self):
+        self.client.post(f'/api/meals/{self.mia.id}/toggle_favorite/')
+
+        self.client.force_authenticate(user=self.companyero)
+        self.assertEqual(resultados(self.client.get('/api/meals/?scope=favorites')), [])
+        detalle = self.client.get(f'/api/meals/{self.mia.id}/').json()
+        self.assertFalse(detalle['is_favorite'])

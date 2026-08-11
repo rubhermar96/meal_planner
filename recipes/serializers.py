@@ -40,14 +40,24 @@ class MealSerializer(serializers.ModelSerializer):
     ingredients = RecipeIngredientSerializer(many=True)
     owner_name = serializers.ReadOnlyField(source='user.username')
     is_saved_by_user = serializers.SerializerMethodField()
+    is_favorite = serializers.SerializerMethodField()
     
     # Usamos nuestra clase personalizada
     image = Base64ImageField(required=False, allow_null=True)
 
     class Meta:
         model = Meal
-        fields = ['id', 'name', 'base_servings', 'ingredients', 'owner_name', 'is_saved_by_user', 'instructions', 'image']
+        fields = ['id', 'name', 'base_servings', 'ingredients', 'owner_name', 'is_saved_by_user',
+                  'is_favorite', 'instructions', 'image']
     
+    def get_is_favorite(self, obj):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return False
+        # Se apoya en el prefetch de la vista para no lanzar una consulta por
+        # receta al serializar el listado.
+        return any(u.id == request.user.id for u in obj.favorited_by.all())
+
     def get_is_saved_by_user(self, obj):
         request = self.context.get('request')
         if not request or not request.user.is_authenticated:

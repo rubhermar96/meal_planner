@@ -4,8 +4,10 @@ import api, { listaDe } from '../../../api/axios';
 import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
 import {
     PlusIcon,
+    StarIcon,
     UserIcon,
     MagnifyingGlassIcon,
     FunnelIcon,
@@ -24,7 +26,7 @@ export const RecipesPage = () => {
 
     // --- ESTADOS PARA FILTROS ---
     const [searchTerm, setSearchTerm] = useState("");
-    const [filterType, setFilterType] = useState("all"); // 'all' o 'mine'
+    const [filterType, setFilterType] = useState("all"); // 'all' | 'mine' | 'favorites'
 
     useEffect(() => {
         fetchRecipes();
@@ -59,14 +61,29 @@ export const RecipesPage = () => {
     };
 
     // --- LÓGICA DE FILTRADO ---
+    const alternarFavorita = async (meal) => {
+        // Se actualiza la pantalla antes de que responda el servidor.
+        const previas = recipes;
+        setRecipes(previas.map(r =>
+            r.id === meal.id ? { ...r, is_favorite: !r.is_favorite } : r
+        ));
+        try {
+            await api.post(`meals/${meal.id}/toggle_favorite/`);
+        } catch (error) {
+            setRecipes(previas);
+            toast.error(mensajeDeError(error, 'No se pudo cambiar la favorita'));
+        }
+    };
+
     const filteredRecipes = recipes.filter((meal) => {
         const textLower = searchTerm.toLowerCase();
         const matchesText =
             meal.name.toLowerCase().includes(textLower) ||
             meal.ingredients.some(ing => ing.ingredient_name.toLowerCase().includes(textLower));
 
-        const matchesType = filterType === 'mine'
-            ? meal.owner_name === user?.username
+        const matchesType =
+            filterType === 'mine' ? meal.owner_name === user?.username
+            : filterType === 'favorites' ? meal.is_favorite
             : true;
 
         return matchesText && matchesType;
@@ -129,6 +146,15 @@ export const RecipesPage = () => {
                         Todas
                     </button>
                     <button
+                        onClick={() => setFilterType('favorites')}
+                        className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${filterType === 'favorites'
+                            ? 'bg-[color:hsl(var(--background))] text-amber-600 dark:text-amber-400 shadow-sm font-bold'
+                            : 'text-[color:hsl(var(--muted-foreground))] hover:text-[color:hsl(var(--foreground))]'
+                            }`}
+                    >
+                        <StarIcon className="w-4 h-4" /> Favoritas
+                    </button>
+                    <button
                         onClick={() => setFilterType('mine')}
                         className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all ${filterType === 'mine'
                                 ? 'bg-[color:hsl(var(--background))] text-[color:hsl(var(--primary))] shadow-sm font-bold'
@@ -165,6 +191,24 @@ export const RecipesPage = () => {
                                             🍳
                                         </div>
                                     )}
+
+                                    {/* Estrella de favorita */}
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            // La tarjeta entera es un enlace al detalle.
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            alternarFavorita(meal);
+                                        }}
+                                        title={meal.is_favorite ? 'Quitar de favoritas' : 'Marcar como favorita'}
+                                        aria-label={meal.is_favorite ? 'Quitar de favoritas' : 'Marcar como favorita'}
+                                        className="absolute top-3 left-3 p-1.5 rounded-full bg-[color:hsl(var(--background))]/90 backdrop-blur shadow-sm hover:scale-110 transition-transform cursor-pointer"
+                                    >
+                                        {meal.is_favorite
+                                            ? <StarSolidIcon className="w-4 h-4 text-amber-500" />
+                                            : <StarIcon className="w-4 h-4 text-[color:hsl(var(--muted-foreground))]" />}
+                                    </button>
 
                                     {/* Badge "Mía" */}
                                     {isOwner && (
@@ -225,7 +269,7 @@ export const RecipesPage = () => {
                     <p className="text-[color:hsl(var(--muted-foreground))] mt-1 max-w-sm">
                         Intenta ajustar los filtros o busca otro ingrediente.
                     </p>
-                    {filterType === 'mine' && (
+                    {filterType !== 'all' && (
                         <button
                             onClick={() => setFilterType('all')}
                             className="mt-4 text-[color:hsl(var(--primary))] font-bold hover:underline text-sm"

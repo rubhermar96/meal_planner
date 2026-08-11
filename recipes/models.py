@@ -54,6 +54,11 @@ class Meal(models.Model):
     
     # La receta pertenece al USUARIO, no al grupo
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='meals')
+    # Marcar favorita es cosa de cada uno: también se puede marcar la receta de
+    # un compañero de grupo sin copiarla a la biblioteca propia.
+    favorited_by = models.ManyToManyField(
+        User, related_name='favorite_meals', blank=True
+    )
     source_meal = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='copies')
     
     MAX_IMAGE_WIDTH = 800

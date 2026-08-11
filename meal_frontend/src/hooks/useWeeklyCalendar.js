@@ -30,6 +30,7 @@ export const useWeeklyCalendar = () => {
     const goToToday = () => setCurrentDate(new Date());
 
     return {
+        subWeeks,
         weekDays,
         currentDate,
         nextWeek,
