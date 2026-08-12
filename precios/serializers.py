@@ -1,14 +1,28 @@
 from django.db.models import Q
 from rest_framework import serializers
 
-from .models import EquivalenciaIngrediente, Producto
+from .models import EquivalenciaIngrediente, Producto, TipoProducto
+
+
+class TipoProductoSerializer(serializers.ModelSerializer):
+    numero_productos = serializers.IntegerField(source='productos.count', read_only=True)
+
+    class Meta:
+        model = TipoProducto
+        fields = ['id', 'nombre', 'ruta', 'numero_productos']
+        read_only_fields = fields
 
 
 class ProductoSerializer(serializers.ModelSerializer):
+    tipo_nombre = serializers.ReadOnlyField(source='tipo.nombre')
+
     class Meta:
         model = Producto
         fields = ['id', 'proveedor', 'id_externo', 'nombre', 'marca', 'formato',
-                  'precio', 'precio_referencia', 'unidad_referencia', 'actualizado_en']
+                  'envase', 'tamano', 'es_pack', 'unidades_pack', 'miniatura',
+                  'url_ficha', 'precio', 'precio_referencia', 'unidad_referencia',
+                  'precio_anterior', 'precio_bajado', 'tipo', 'tipo_nombre',
+                  'actualizado_en']
         read_only_fields = fields
 
 

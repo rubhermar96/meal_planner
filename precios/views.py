@@ -5,8 +5,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from recipes.models import Ingredient
-from .models import EquivalenciaIngrediente, Producto, Proveedor
-from .serializers import EquivalenciaSerializer, ProductoSerializer
+from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
+from .serializers import EquivalenciaSerializer, ProductoSerializer, TipoProductoSerializer
 from .servicio import buscar_productos, emparejar
 
 
@@ -22,13 +22,38 @@ def buscar(request):
     """
     texto = request.query_params.get('q', '')
     proveedor = request.query_params.get('proveedor', Proveedor.MERCADONA)
+    tipo = request.query_params.get('tipo')
 
-    productos = buscar_productos(texto, proveedor=proveedor)
+    if tipo:
+        # Todos los productos de un tipo genérico ("Arroz"), del más barato por
+        # unidad de referencia al más caro: es el orden en que se decide.
+        productos = (
+            Producto.objects
+            .filter(tipo_id=tipo, proveedor=proveedor)
+            .order_by('precio_referencia', 'nombre')
+        )
+    else:
+        productos = buscar_productos(texto, proveedor=proveedor)
 
     return Response({
         'catalogo_vacio': not Producto.objects.filter(proveedor=proveedor).exists(),
         'results': ProductoSerializer(productos, many=True).data,
     })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def tipos(request):
+    """
+    Tipos genéricos de producto ("Arroz", "Tomate frito"), que salen del árbol
+    del supermercado. Sirven para no atar un ingrediente a una marca concreta.
+    """
+    texto = (request.query_params.get('q') or '').strip()
+    consulta = TipoProducto.objects.all()
+    if texto:
+        consulta = consulta.filter(nombre__icontains=texto)
+
+    return Response({'results': TipoProductoSerializer(consulta[:50], many=True).data})
 
 
 class EquivalenciaViewSet(mixins.ListModelMixin,

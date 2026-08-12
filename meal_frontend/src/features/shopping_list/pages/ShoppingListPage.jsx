@@ -325,9 +325,16 @@ export const ShoppingListPage = () => {
                                         {item.is_purchased && <CheckIcon className="w-3.5 h-3.5 text-white stroke-[4]" />}
                                     </div>
 
-                                    {/* Nombre */}
-                                    <span className={`text-base font-medium transition-all ${item.is_purchased ? 'line-through decoration-2 decoration-[color:hsl(var(--muted-foreground))]/50' : 'text-[color:hsl(var(--foreground))]'}`}>
-                                        {item.name}
+                                    {/* Nombre y, debajo, el producto concreto elegido */}
+                                    <span className="min-w-0">
+                                        <span className={`block text-base font-medium transition-all truncate ${item.is_purchased ? 'line-through decoration-2 decoration-[color:hsl(var(--muted-foreground))]/50' : 'text-[color:hsl(var(--foreground))]'}`}>
+                                            {item.name}
+                                        </span>
+                                        {item.producto && (
+                                            <span className="block text-xs text-[color:hsl(var(--muted-foreground))] truncate">
+                                                {item.producto.nombre}
+                                            </span>
+                                        )}
                                     </span>
                                 </div>
 

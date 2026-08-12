@@ -13,7 +13,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from precios.models import Proveedor
 from precios.proveedores import ErrorDeProveedor
-from precios.servicio import sincronizar_catalogo
+from precios.servicio import sincronizar_catalogo, vincular_ingredientes_con_tipos
 
 
 class Command(BaseCommand):
@@ -37,7 +37,13 @@ class Command(BaseCommand):
             # Falla la orden, pero la aplicación sigue con los precios anteriores.
             raise CommandError(str(e)) from e
 
+        # Con el catálogo al día, los ingredientes que aún no tenían tipo
+        # genérico pueden encontrarlo ahora.
+        vinculados = vincular_ingredientes_con_tipos(proveedor)
+
         self.stdout.write(self.style.SUCCESS(
             f"Listo: {resumen['creados']} productos nuevos, "
-            f"{resumen['actualizados']} actualizados."
+            f"{resumen['actualizados']} actualizados, "
+            f"{resumen.get('tipos', 0)} tipos. "
+            f"{vinculados} ingredientes enlazados con su tipo."
         ))

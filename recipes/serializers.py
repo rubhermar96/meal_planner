@@ -23,9 +23,11 @@ class Base64ImageField(serializers.ImageField):
 # ------------------------------------------------
 
 class IngredientSerializer(serializers.ModelSerializer):
+    tipo_producto_nombre = serializers.ReadOnlyField(source='tipo_producto.nombre')
+
     class Meta:
         model = Ingredient
-        fields = ['id', 'name', 'user', 'category']
+        fields = ['id', 'name', 'user', 'category', 'tipo_producto', 'tipo_producto_nombre']
         read_only_fields = ['user']
 
 class RecipeIngredientSerializer(serializers.ModelSerializer):

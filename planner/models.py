@@ -92,6 +92,14 @@ class ShoppingListItem(models.Model):
     # así que hay que respetarlos al regenerar la lista.
     is_custom = models.BooleanField(default=False)
 
+    # Producto concreto elegido para ESTA lista. Si está vacío se usa el
+    # preferido del ingrediente: así se puede comprar el arroz barato una semana
+    # y el bueno otra sin cambiar la preferencia general.
+    producto_elegido = models.ForeignKey(
+        'precios.Producto', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+',
+    )
+
     class Meta:
         ordering = ['is_purchased', 'name']
 

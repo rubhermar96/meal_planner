@@ -15,9 +15,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from recipes.models import Ingredient
-from .models import EquivalenciaIngrediente, Producto, Proveedor
+from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .proveedores import ErrorDeProveedor, ProveedorMercadona
-from .servicio import emparejar, sincronizar_catalogo
+from .servicio import emparejar, sincronizar_catalogo, vincular_ingredientes_con_tipos
 
 
 def resultados(respuesta):
@@ -191,3 +191,101 @@ class ApiPreciosTests(APITestCase):
             self.client.get('/api/precios/buscar/?q=pollo').status_code,
             status.HTTP_401_UNAUTHORIZED,
         )
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class TiposDeProductoTests(APITestCase):
+    """El tercer nivel del árbol del supermercado hace de ingrediente genérico."""
+
+    def setUp(self):
+        self.usuario = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.client.force_authenticate(user=self.usuario)
+
+        self.arroz = TipoProducto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='118', nombre='Arroz',
+            ruta='Arroz, legumbres y pasta > Arroz',
+        )
+        self.caro = Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Arroz Albufera',
+            tipo=self.arroz, precio=Decimal('2.95'),
+            precio_referencia=Decimal('2.95'), unidad_referencia='kg',
+        )
+        self.barato = Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='2', nombre='Arroz redondo',
+            tipo=self.arroz, precio=Decimal('1.20'),
+            precio_referencia=Decimal('1.20'), unidad_referencia='kg',
+        )
+        Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='3', nombre='Lentejas', tipo=None,
+        )
+
+    def test_los_candidatos_de_un_tipo_salen_del_mas_barato_al_mas_caro(self):
+        respuesta = self.client.get(f'/api/precios/buscar/?tipo={self.arroz.id}')
+        nombres = [p['nombre'] for p in resultados(respuesta)]
+        self.assertEqual(nombres, ['Arroz redondo', 'Arroz Albufera'])
+
+    def test_el_listado_de_tipos_se_puede_filtrar(self):
+        respuesta = self.client.get('/api/precios/tipos/?q=arr')
+        datos = respuesta.json()['results']
+        self.assertEqual(len(datos), 1)
+        self.assertEqual(datos[0]['nombre'], 'Arroz')
+        self.assertEqual(datos[0]['numero_productos'], 2)
+
+    @patch.object(ProveedorMercadona, 'productos_de_categoria')
+    @patch.object(ProveedorMercadona, 'categorias')
+    def test_la_sincronizacion_crea_los_tipos_y_asigna_los_productos(self, categorias, productos):
+        categorias.return_value = [
+            {'id': 13, 'name': 'Arroz, legumbres y pasta',
+             'categories': [{'id': 118, 'name': 'Arroz'}]},
+        ]
+        datos = ProveedorMercadona._traducir(RESPUESTA_MERCADONA, tipo={'id': 500, 'name': 'Arroz'})
+        productos.return_value = [datos]
+
+        resumen = sincronizar_catalogo(registrar=lambda *_: None)
+        self.assertEqual(resumen['tipos'], 1)
+
+        tipo = TipoProducto.objects.get(id_externo='500')
+        self.assertEqual(tipo.nombre, 'Arroz')
+        self.assertEqual(tipo.ruta, 'Arroz, legumbres y pasta > Arroz')
+        self.assertEqual(Producto.objects.get(id_externo='4240').tipo, tipo)
+
+    def test_se_guardan_los_datos_extra_del_listado(self):
+        datos = ProveedorMercadona._traducir({
+            'id': 5044, 'display_name': 'Arroz redondo Hacendado',
+            'packaging': 'Paquete', 'thumbnail': 'https://x/foto.jpg',
+            'share_url': 'https://tienda.mercadona.es/product/5044/arroz',
+            'price_instructions': {
+                'unit_price': '1.20', 'bulk_price': '1.20', 'reference_format': 'kg',
+                'unit_size': 1.0, 'is_pack': False, 'total_units': None,
+                'previous_unit_price': '1.35', 'price_decreased': True,
+            },
+        })
+        self.assertEqual(datos['envase'], 'Paquete')
+        self.assertEqual(datos['miniatura'], 'https://x/foto.jpg')
+        self.assertEqual(datos['tamano'], 1.0)
+        self.assertEqual(datos['precio_anterior'], 1.35)
+        self.assertTrue(datos['precio_bajado'])
+
+    def test_los_ingredientes_se_vinculan_al_tipo_por_nombre(self):
+        propio = Ingredient.objects.create(name='Arroz bomba', user=self.usuario)
+        sin_tipo = Ingredient.objects.create(name='Azafrán', user=self.usuario)
+
+        vinculados = vincular_ingredientes_con_tipos()
+        self.assertGreaterEqual(vinculados, 1)
+
+        propio.refresh_from_db()
+        sin_tipo.refresh_from_db()
+        self.assertEqual(propio.tipo_producto, self.arroz)
+        self.assertIsNone(sin_tipo.tipo_producto)
+
+    def test_una_eleccion_hecha_a_mano_no_se_pisa(self):
+        otro = TipoProducto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='999', nombre='Legumbres',
+        )
+        ingrediente = Ingredient.objects.create(
+            name='Arroz integral', user=self.usuario, tipo_producto=otro
+        )
+
+        vincular_ingredientes_con_tipos()
+        ingrediente.refresh_from_db()
+        self.assertEqual(ingrediente.tipo_producto, otro)

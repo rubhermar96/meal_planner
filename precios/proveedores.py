@@ -83,17 +83,28 @@ class ProveedorMercadona(ProveedorBase):
         return (datos or {}).get('results', [])
 
     def productos_de_categoria(self, id_categoria):
+        """
+        Productos de una subcategoría, con el tipo al que pertenece cada uno.
+
+        Los productos cuelgan del tercer nivel del árbol ("Arroz"), no de la
+        subcategoría madre, y ese tercer nivel es justo el tipo genérico.
+        """
         datos = self._pedir(f'https://tienda.mercadona.es/api/categories/{id_categoria}/',
                             params={'lang': 'es', 'wh': self.almacen})
         if not datos:
             return []
 
-        # Los productos cuelgan de las subcategorías, no de la categoría madre.
-        productos = list(datos.get('products') or [])
-        for sub in datos.get('categories') or []:
-            productos.extend(sub.get('products') or [])
+        traducidos = []
 
-        return [self._traducir(p) for p in productos]
+        # Algunas subcategorías cuelgan los productos directamente.
+        for producto in datos.get('products') or []:
+            traducidos.append(self._traducir(producto, tipo=datos))
+
+        for tipo in datos.get('categories') or []:
+            for producto in tipo.get('products') or []:
+                traducidos.append(self._traducir(producto, tipo=tipo))
+
+        return traducidos
 
     # -- Interno ---------------------------------------------------------
     def _pedir(self, url, params=None):
@@ -121,7 +132,7 @@ class ProveedorMercadona(ProveedorBase):
             raise ErrorDeProveedor("El catálogo de Mercadona ha devuelto algo que no es JSON") from e
 
     @staticmethod
-    def _traducir(producto):
+    def _traducir(producto, tipo=None):
         """Del formato de Mercadona al nuestro."""
         precios = producto.get('price_instructions') or {}
 
@@ -131,16 +142,39 @@ class ProveedorMercadona(ProveedorBase):
             except (TypeError, ValueError):
                 return None
 
-        return {
+        def entero(valor):
+            try:
+                return int(valor)
+            except (TypeError, ValueError):
+                return None
+
+        datos = {
             'proveedor': Proveedor.MERCADONA,
             'id_externo': str(producto.get('id')),
             'nombre': producto.get('display_name') or '',
+            # La marca solo viene en la ficha individual; del listado no llega.
             'marca': producto.get('brand') or '',
             'formato': precios.get('unit_name') or '',
+            'envase': producto.get('packaging') or '',
+            'tamano': numero(precios.get('unit_size')),
+            'es_pack': bool(precios.get('is_pack')),
+            'unidades_pack': entero(precios.get('total_units')),
+            'miniatura': producto.get('thumbnail') or '',
+            'url_ficha': producto.get('share_url') or '',
             'precio': numero(precios.get('unit_price')),
             'precio_referencia': numero(precios.get('bulk_price')),
             'unidad_referencia': (precios.get('reference_format') or '').lower(),
+            'precio_anterior': numero(precios.get('previous_unit_price')),
+            'precio_bajado': bool(precios.get('price_decreased')),
         }
+
+        if tipo is not None:
+            datos['tipo'] = {
+                'id_externo': str(tipo.get('id')),
+                'nombre': tipo.get('name') or '',
+            }
+
+        return datos
 
 
 PROVEEDORES = {

@@ -3,7 +3,7 @@ from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem, Meal
 from recipes.serializers import MealSerializer
 from recipes.categorias import CATEGORIA_POR_DEFECTO, ORDEN
 from recipes.units import normalize_unit
-from precios.servicio import productos_por_nombre
+from precios.servicio import productos_por_nombre, tipos_por_nombre
 from django.db import transaction
 
 
@@ -68,16 +68,17 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
         return data
 
 class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
-    # Se rellenan desde ShoppingListSerializer, que resuelve los precios de toda
-    # la lista de una vez. Nulo significa "no lo sabemos", no "cero".
-    coste = serializers.SerializerMethodField()
-    producto = serializers.SerializerMethodField()
-
     """
     Se usa anidado (solo lectura) dentro de ShoppingListSerializer y también
     suelto en /api/shopping-list-items/, que es lo que permite marcar un
     producto como comprado o añadir uno a mano.
     """
+    # Se rellenan desde ShoppingListSerializer, que resuelve los precios de toda
+    # la lista de una vez. Nulo significa "no lo sabemos", no "cero".
+    coste = serializers.SerializerMethodField()
+    producto = serializers.SerializerMethodField()
+    tipo = serializers.SerializerMethodField()
+
     user_scoped_fields = {
         'shopping_list': lambda qs, user: qs.filter(group__members=user),
     }
@@ -85,12 +86,29 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
     class Meta:
         model = ShoppingListItem
         fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'is_purchased',
-                  'is_custom', 'category', 'coste', 'producto']
+                  'is_custom', 'category', 'coste', 'producto', 'producto_elegido', 'tipo']
         read_only_fields = ['is_custom']  # Lo decide la vista, no el cliente
 
     def _producto_de(self, obj):
+        """
+        Qué producto se usa para esta línea, por orden de prioridad:
+          1. el elegido para ESTA lista,
+          2. el preferido del ingrediente,
+          3. ninguno (la línea se queda sin precio).
+        """
+        if obj.producto_elegido_id:
+            return obj.producto_elegido
+
         productos = self.context.get('productos_por_nombre') or {}
         return productos.get((obj.name or '').strip().lower())
+
+    def get_tipo(self, obj):
+        """Tipo genérico ('Arroz'), para poder ofrecer los candidatos."""
+        tipos = self.context.get('tipos_por_nombre') or {}
+        tipo = tipos.get((obj.name or '').strip().lower())
+        if tipo is None:
+            return None
+        return {'id': tipo.id, 'nombre': tipo.nombre}
 
     def get_coste(self, obj):
         producto = self._producto_de(obj)
@@ -105,8 +123,11 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
         return {
             'id': producto.id,
             'nombre': producto.nombre,
+            'miniatura': producto.miniatura,
+            'precio': producto.precio,
             'precio_referencia': producto.precio_referencia,
             'unidad_referencia': producto.unidad_referencia,
+            'precio_bajado': producto.precio_bajado,
             'actualizado_en': producto.actualizado_en,
         }
 
@@ -128,13 +149,17 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
     def _productos(self, obj):
         """Precios de toda la lista en una sola consulta, no uno por línea."""
         if not hasattr(self, '_cache_productos'):
-            self._cache_productos = productos_por_nombre(
-                [item.name for item in obj.items.all()]
-            )
+            nombres = [item.name for item in obj.items.all()]
+            self._cache_productos = productos_por_nombre(nombres)
+            self._cache_tipos = tipos_por_nombre(nombres)
         return self._cache_productos
 
     def get_items(self, obj):
-        contexto = dict(self.context, productos_por_nombre=self._productos(obj))
+        contexto = dict(
+            self.context,
+            productos_por_nombre=self._productos(obj),
+            tipos_por_nombre=self._cache_tipos,
+        )
         return ShoppingListItemSerializer(obj.items.all(), many=True, context=contexto).data
 
     def get_coste_estimado(self, obj):
@@ -147,7 +172,7 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         con_precio = sin_precio = 0
 
         for item in obj.items.all():
-            producto = productos.get((item.name or '').strip().lower())
+            producto = item.producto_elegido or productos.get((item.name or '').strip().lower())
             coste = producto.coste_de(item.quantity, item.unit) if producto else None
             if coste is None:
                 sin_precio += 1

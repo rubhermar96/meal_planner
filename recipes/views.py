@@ -53,7 +53,16 @@ class IngredientViewSet(viewsets.ModelViewSet):
             return
 
         # Al crear, asignamos al usuario actual
-        serializer.save(user=self.request.user, name=nombre)
+        ingrediente = serializer.save(user=self.request.user, name=nombre)
+
+        # Y lo enlazamos con el tipo genérico del supermercado ("Arroz"), que es
+        # lo que luego permite elegir entre los quince arroces concretos.
+        # Import local: recipes no debe depender de precios al cargarse.
+        from precios.servicio import tipo_para_ingrediente
+        tipo = tipo_para_ingrediente(nombre)
+        if tipo is not None:
+            ingrediente.tipo_producto = tipo
+            ingrediente.save(update_fields=['tipo_producto'])
 
 
 class MealViewSet(viewsets.ModelViewSet):

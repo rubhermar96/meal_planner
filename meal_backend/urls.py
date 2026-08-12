@@ -9,7 +9,7 @@ from planner.views import (
     PantryItemViewSet,
     ListaCompartidaView,
 )
-from precios.views import EquivalenciaViewSet, buscar as buscar_precios
+from precios.views import EquivalenciaViewSet, buscar as buscar_precios, tipos as tipos_producto
 from users.views import (
     RegisterView,
     UserViewSet,
@@ -44,6 +44,7 @@ urlpatterns = [
     path('api/password-reset/confirm/', PasswordResetConfirmView.as_view(),
          name='password_reset_confirm'),
     path('api/precios/buscar/', buscar_precios, name='buscar_precios'),
+    path('api/precios/tipos/', tipos_producto, name='tipos_producto'),
     path('api/shared-list/<uuid:token>/', ListaCompartidaView.as_view(), name='shared_list'),
     path('api/media-proxy/<path:filepath>', MediaProxyView.as_view(), name='media_proxy'),
 ]

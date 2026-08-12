@@ -26,6 +26,14 @@ class Ingredient(models.Model):
     # user=User -> Ingrediente Privado
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='ingredients')
 
+    # Tipo genérico del supermercado ("Arroz"), que agrupa todos los productos
+    # concretos que sirven para este ingrediente. Se rellena solo al crear el
+    # ingrediente cuando el nombre coincide; se puede cambiar a mano.
+    tipo_producto = models.ForeignKey(
+        'precios.TipoProducto', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ingredientes',
+    )
+
     class Meta:
         # Sin esto el selector creaba "Tomate", "tomate" y "TOMATE" como
         # ingredientes distintos, que luego salían en tres líneas de la compra.

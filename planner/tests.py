@@ -517,3 +517,68 @@ class ListaCompartidaTests(BaseDatosDePrueba):
         )
         respuesta = self.client.post(f'/api/shopping-lists/{ajena.id}/share/')
         self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class PrecioDeLaListaTests(BaseDatosDePrueba):
+    """De dónde sale el precio de cada línea y con qué prioridad."""
+
+    def setUp(self):
+        super().setUp()
+        from precios.models import Producto, Proveedor
+        from precios.servicio import emparejar
+        from decimal import Decimal
+
+        self.barato = Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Garbanzos baratos',
+            precio_referencia=Decimal('2.00'), unidad_referencia='kg',
+        )
+        self.caro = Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='2', nombre='Garbanzos buenos',
+            precio_referencia=Decimal('6.00'), unidad_referencia='kg',
+        )
+        emparejar(self.ingrediente, self.barato)   # preferido del ingrediente
+
+        DailyPlan.objects.create(
+            group=self.mi_grupo, date='2026-01-02', meal=self.mi_receta,
+            meal_slot='LUNCH', target_servings=2,   # 100 g
+        )
+        self.lista = self.client.post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-01', 'end_date': '2026-01-07', 'group': self.mi_grupo.id,
+        }, format='json').json()
+
+    def _releer(self):
+        return self.client.get(f'/api/shopping-lists/{self.lista["id"]}/').json()
+
+    def test_sin_eleccion_se_usa_el_preferido_del_ingrediente(self):
+        item = self._releer()['items'][0]
+        self.assertEqual(item['producto']['nombre'], 'Garbanzos baratos')
+        self.assertEqual(item['coste'], 0.2)   # 100 g a 2 €/kg
+
+    def test_la_eleccion_de_esta_lista_manda_sobre_el_preferido(self):
+        item_id = self.lista['items'][0]['id']
+        respuesta = self.client.patch(
+            f'/api/shopping-list-items/{item_id}/',
+            {'producto_elegido': self.caro.id}, format='json',
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+
+        item = self._releer()['items'][0]
+        self.assertEqual(item['producto']['nombre'], 'Garbanzos buenos')
+        self.assertEqual(item['coste'], 0.6)   # 100 g a 6 €/kg
+
+    def test_el_total_usa_la_misma_prioridad(self):
+        item_id = self.lista['items'][0]['id']
+        self.client.patch(f'/api/shopping-list-items/{item_id}/',
+                          {'producto_elegido': self.caro.id}, format='json')
+        self.assertEqual(self._releer()['coste_estimado']['total'], 0.6)
+
+    def test_la_linea_expone_su_tipo_generico_para_ofrecer_candidatos(self):
+        from precios.models import TipoProducto
+        tipo = TipoProducto.objects.create(
+            proveedor='MERCADONA', id_externo='121', nombre='Legumbres',
+        )
+        self.ingrediente.tipo_producto = tipo
+        self.ingrediente.save(update_fields=['tipo_producto'])
+
+        item = self._releer()['items'][0]
+        self.assertEqual(item['tipo']['nombre'], 'Legumbres')
