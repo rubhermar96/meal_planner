@@ -66,7 +66,7 @@ class PlanningGroupViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         # Solo mostrar los grupos a los que pertenece el usuario
-        return self.request.user.planning_groups.all()
+        return self.request.user.planning_groups.order_by('id').prefetch_related('members')
 
     def perform_create(self, serializer):
         # Al crear un grupo, el creador se añade automáticamente

@@ -1,6 +1,7 @@
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator
 from django.utils import timezone
 
 class PlanningGroup(models.Model):
@@ -12,6 +13,12 @@ class PlanningGroup(models.Model):
     
     # Relación: Un grupo tiene varios usuarios, y un usuario puede estar en varios grupos.
     members = models.ManyToManyField(User, related_name='planning_groups')
+
+    # Para cuántos se cocina normalmente: es lo que se pone al planificar un
+    # plato, para no tener que corregirlo cada vez.
+    default_servings = models.PositiveSmallIntegerField(
+        default=2, validators=[MinValueValidator(1)], verbose_name="Personas habituales",
+    )
     
     # Nota: aquí hubo un planning_config (JSON con los días que se planifican)
     # que nunca se llegó a leer ni a escribir. Cuando se implementen las franjas

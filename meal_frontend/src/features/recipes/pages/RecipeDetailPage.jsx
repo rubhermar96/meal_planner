@@ -1,306 +1,180 @@
 import { lazy, useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeftIcon, PencilIcon, StarIcon } from '@heroicons/react/24/outline';
+import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
 import api from '../../../api/axios';
-import { useAuth } from '../../auth/hooks/useAuth';
-import { useToast } from '../../../hooks/useToast';
-import { mensajeDeError } from '../../../utils/errores';
+import { Aviso } from '../../../components/Aviso';
 import { BotonPDF } from '../../../components/BotonPDF';
-import {
-    PencilSquareIcon,
-    TrashIcon,
-    ArrowDownTrayIcon,
-    UserIcon,
-    ArrowLeftIcon,
-    UsersIcon,
-    MinusIcon,
-    PlusIcon,
-    SparklesIcon,
-    ClockIcon,
-    BookmarkIcon
-} from '@heroicons/react/24/outline';
+import { Contador } from '../../../components/Contador';
+import { Hoja } from '../../../components/Hoja';
+import { Pagina } from '../../../components/Pagina';
+import { useToast } from '../../../hooks/useToast';
+import { useVolver } from '../../../hooks/useVolver';
+import { mensajeDeError } from '../../../utils/errores';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { Ingredientes } from '../components/Ingredientes';
+import { PlanificarReceta } from '../components/PlanificarReceta';
+import { pasosDe } from '../pasos';
 
 // La librería de PDF solo se descarga cuando se pulsa el botón.
 const DescargaRecetaPDF = lazy(() => import('../components/DescargaRecetaPDF'));
 
 export const RecipeDetailPage = () => {
     const { id } = useParams();
+    const [parametros] = useSearchParams();
     const navigate = useNavigate();
     const { user } = useAuth();
+    const irAtras = useVolver('/recipes');
     const toast = useToast();
 
-    const [recipe, setRecipe] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [guardando, setGuardando] = useState(false);
-
-    // ESTADO NUEVO: Raciones que el usuario quiere calcular
-    const [currentServings, setCurrentServings] = useState(0);
+    const [receta, setReceta] = useState(null);
+    // Desde el menú se llega con las personas de ese día (?personas=4).
+    const [personas, setPersonas] = useState(() => Math.max(0, Number.parseInt(parametros.get('personas'), 10) || 0));
+    const [franja, setFranja] = useState('LUNCH');
+    const [confirmando, setConfirmando] = useState(false);
 
     useEffect(() => {
-        const fetchRecipe = async () => {
-            try {
-                const res = await api.get(`meals/${id}/`);
-                setRecipe(res.data);
-                // Inicializamos la calculadora con las raciones base de la receta
-                setCurrentServings(res.data.base_servings);
-            } catch (error) {
-                console.error("Error cargando receta", error);
-                navigate('/recipes');
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchRecipe();
-    }, [id, navigate]);
+        let vigente = true;
+        api.get(`meals/${id}/`)
+            .then(({ data }) => {
+                if (!vigente) return;
+                setReceta(data);
+                setPersonas(previas => previas || data.base_servings);
+            })
+            .catch((error) => {
+                if (!vigente) return;
+                toast.error(mensajeDeError(error, 'No se ha podido abrir la receta'));
+                navigate('/recipes', { replace: true });
+            });
+        return () => { vigente = false; };
+    }, [id, navigate, toast]);
 
-    // Copia a tu biblioteca la receta de un compañero de grupo.
-    const guardarEnMiBiblioteca = async () => {
-        setGuardando(true);
-        try {
-            const res = await api.post(`meals/${recipe.id}/import_recipe/`);
-            if (res.data.new_id) {
-                navigate(`/recipes/${res.data.new_id}`);
-            } else {
-                setRecipe({ ...recipe, is_saved_by_user: true });
-            }
-        } catch (error) {
-            toast.error(mensajeDeError(error, 'No se pudo guardar la receta'));
-        } finally {
-            setGuardando(false);
-        }
-    };
-
-    // --- LÓGICA DE LA CALCULADORA ---
-    const increaseServings = () => setCurrentServings(prev => prev + 1);
-
-    const decreaseServings = () => {
-        if (currentServings > 1) {
-            setCurrentServings(prev => prev - 1);
-        }
-    };
-
-    const calculateQuantity = (originalQuantity) => {
-        if (!originalQuantity) return "";
-        const baseQty = parseFloat(originalQuantity);
-        if (isNaN(baseQty)) return originalQuantity;
-
-        // Regla de tres
-        const result = (baseQty / recipe.base_servings) * currentServings;
-        return parseFloat(result.toFixed(2));
-    };
-    // --------------------------------
-
-    const handleDelete = async () => {
-        if (!confirm("¿Seguro que quieres eliminar esta receta?")) return;
-        try {
-            await api.delete(`meals/${id}/`);
-            navigate('/recipes');
-        } catch (error) {
-            toast.error(mensajeDeError(error, 'No se pudo eliminar la receta'));
-        }
-    };
-
-    if (loading) return (
-        <div className="min-h-[60vh] flex flex-col items-center justify-center text-muted-foreground animate-pulse">
-            <SparklesIcon className="w-10 h-10 mb-4 text-[color:hsl(var(--primary))]" />
-            <p>Buscando en el recetario...</p>
-        </div>
+    const volver = (
+        <button type="button" onClick={irAtras} aria-label="Volver" className="boton-icono -ml-3.5">
+            <ChevronLeftIcon className="size-[22px]" />
+        </button>
     );
 
-    if (!recipe) return null;
+    if (!receta || String(receta.id) !== id) {
+        return <Pagina titulo="Receta" antes={volver} casa={false}><Aviso>Cargando…</Aviso></Pagina>;
+    }
 
-    const isOwner = user && recipe.owner_name === user.username;
+    const esMia = receta.owner_name === user.username;
+
+    const alternarFavorita = async () => {
+        const valor = !receta.is_favorite;
+        setReceta({ ...receta, is_favorite: valor });
+        try {
+            await api.post(`meals/${id}/toggle_favorite/`);
+        } catch (error) {
+            setReceta(previa => ({ ...previa, is_favorite: !valor }));
+            toast.error(mensajeDeError(error, 'No se ha podido guardar'));
+        }
+    };
+
+    const guardarCopia = async () => {
+        try {
+            const { data } = await api.post(`meals/${id}/import_recipe/`);
+            toast.exito('Guardada en tus recetas');
+            if (data.new_id) navigate(`/recipes/${data.new_id}`, { replace: true });
+            else setReceta({ ...receta, is_saved_by_user: true });
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se ha podido guardar la copia'));
+        }
+    };
+
+    const borrar = async () => {
+        try {
+            await api.delete(`meals/${id}/`);
+            toast.exito(`${receta.name} borrada`);
+            navigate('/recipes', { replace: true });
+        } catch (error) {
+            setConfirmando(false);
+            toast.error(mensajeDeError(error, 'No se ha podido borrar la receta'));
+        }
+    };
+
+    const pasos = pasosDe(receta.instructions);
 
     return (
-        <div className="max-w-5xl mx-auto pb-24 font-sans animate-fade-in space-y-8">
+        <Pagina
+            titulo={receta.name}
+            sub={[receta.prep_minutes && `${receta.prep_minutes} min`, !esMia && `de ${receta.owner_name}`].filter(Boolean).join(' · ')}
+            ancho="lg:max-w-[880px]"
+            antes={volver}
+            casa={false}
+            acciones={
+                <>
+                    <button type="button" onClick={alternarFavorita} aria-pressed={receta.is_favorite} aria-label="Favorita" className="boton-icono">
+                        {receta.is_favorite ? <StarSolidIcon className="size-[22px]" /> : <StarIcon className="size-[22px]" />}
+                    </button>
+                    {esMia && (
+                        <Link to={`/recipes/edit/${id}`} aria-label="Editar receta" className="boton-icono">
+                            <PencilIcon className="size-5" />
+                        </Link>
+                    )}
+                </>
+            }
+            hoja={confirmando && (
+                <Hoja titulo={`¿Borrar ${receta.name}?`} sub="No se puede deshacer." onCerrar={() => setConfirmando(false)}>
+                    <p>Los días que ya la tienen en el menú conservarán el nombre del plato, pero sin los ingredientes.</p>
+                    <div className="mt-5 flex gap-2 *:flex-1">
+                        <button type="button" onClick={borrar} className="boton text-error">Borrar receta</button>
+                        <button type="button" onClick={() => setConfirmando(false)} className="boton">Cancelar</button>
+                    </div>
+                </Hoja>
+            )}
+            claveHoja="borrar"
+            onCerrarHoja={() => setConfirmando(false)}
+        >
+            {receta.image && (
+                <img src={receta.image} alt="" className="mb-5 aspect-video w-full rounded-lg object-cover lg:aspect-[21/9]" />
+            )}
 
-            {/* 1. NAVEGACIÓN SUPERIOR */}
-            <div>
-                <Link to="/recipes" className="btn-ghost pl-0 hover:bg-transparent hover:text-[color:hsl(var(--primary))] transition-colors">
-                    <ArrowLeftIcon className="w-4 h-4 mr-2" /> Volver al libro de cocina
-                </Link>
+            <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-12">
+                <section>
+                    <div className="mb-1 flex items-center justify-between">
+                        <h2 className="rotulo">Ingredientes para</h2>
+                        <Contador valor={personas} onCambiar={setPersonas} />
+                    </div>
+                    <Ingredientes receta={receta} personas={personas} />
+                </section>
+
+                <section className="mt-7 lg:mt-0">
+                    <h2 className="rotulo flex min-h-[46px] items-center">Preparación</h2>
+                    {pasos.length === 0 && (
+                        <p className="py-2 text-apagado">
+                            Sin pasos apuntados.
+                            {esMia && <> <Link to={`/recipes/edit/${id}`} className="enlace text-tinta">Añadirlos</Link></>}
+                        </p>
+                    )}
+                    {pasos.length === 1 && <p className="py-2 leading-6 break-words">{pasos[0]}</p>}
+                    {pasos.length > 1 && (
+                        <ol className="divide-y">
+                            {pasos.map((paso, i) => (
+                                <li key={i} className="flex gap-3 py-2.5 leading-6">
+                                    <span className="w-5 shrink-0 text-apagado tabular-nums">{i + 1}</span>
+                                    <span className="min-w-0 break-words">{paso}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </section>
             </div>
 
-            {/* 2. CABECERA VISUAL (HERO) */}
-            <div className="relative w-full aspect-video md:aspect-[21/9] bg-[color:hsl(var(--muted))] rounded-3xl overflow-hidden shadow-2xl border border-[color:hsl(var(--border))]">
-                {recipe.image ? (
-                    <img
-                        src={recipe.image}
-                        alt={recipe.name}
-                        className="w-full h-full object-cover"
-                    />
-                ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-[color:hsl(var(--muted-foreground))]">
-                        <span className="text-6xl mb-4">🍳</span>
-                        <p>Sin imagen disponible</p>
-                    </div>
+            <section className="mt-8 border-t pt-4 lg:max-w-[420px]">
+                <PlanificarReceta receta={receta} personas={personas} franja={franja} onFranja={setFranja} />
+            </section>
+
+            <div className="mt-8 flex flex-wrap gap-2 border-t pt-5">
+                <BotonPDF key={personas} componente={DescargaRecetaPDF} receta={receta} personas={personas} pasos={pasos} />
+                {!esMia && !receta.is_saved_by_user && (
+                    <button type="button" onClick={guardarCopia} className="boton">Guardar una copia mía</button>
                 )}
-                {/* Degradado para texto superpuesto (opcional para futuro) */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent pointer-events-none" />
+                {esMia && (
+                    <button type="button" onClick={() => setConfirmando(true)} className="boton text-error">Borrar receta</button>
+                )}
             </div>
-
-            {/* 3. TÍTULO Y CONTROLES */}
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-8 border-b border-[color:hsl(var(--border))] pb-8">
-
-                <div className="flex-1 space-y-4">
-                    <h1 className="text-4xl md:text-5xl font-extrabold text-[color:hsl(var(--foreground))] tracking-tight leading-none">
-                        {recipe.name}
-                    </h1>
-
-                    <div className="flex flex-wrap items-center gap-6 text-[color:hsl(var(--muted-foreground))] text-sm">
-
-                        {/* CALCULADORA DE RACIONES (Diseño Capsula) */}
-                        <div className="flex items-center gap-2 bg-[color:hsl(var(--card))] border border-[color:hsl(var(--border))] pl-2 pr-4 py-1.5 rounded-full shadow-sm select-none">
-                            <div className="w-8 h-8 flex items-center justify-center bg-[color:hsl(var(--primary))]/10 text-[color:hsl(var(--primary))] rounded-full">
-                                <UsersIcon className="w-4 h-4" />
-                            </div>
-
-                            <div className="flex items-center gap-3 border-l border-[color:hsl(var(--border))] pl-3 ml-1">
-                                <button
-                                    onClick={decreaseServings}
-                                    className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-[color:hsl(var(--muted))] hover:text-[color:hsl(var(--primary))] transition active:scale-90"
-                                >
-                                    <MinusIcon className="w-3 h-3 stroke-[3]" />
-                                </button>
-
-                                <span className="font-bold text-lg text-[color:hsl(var(--foreground))] tabular-nums w-4 text-center">
-                                    {currentServings}
-                                </span>
-
-                                <button
-                                    onClick={increaseServings}
-                                    className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-[color:hsl(var(--muted))] hover:text-[color:hsl(var(--primary))] transition active:scale-90"
-                                >
-                                    <PlusIcon className="w-3 h-3 stroke-[3]" />
-                                </button>
-                            </div>
-                            <span className="text-xs font-medium uppercase tracking-wider ml-1">Raciones</span>
-                        </div>
-
-                        {/* Autor */}
-                        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full hover:bg-[color:hsl(var(--muted))] transition-colors">
-                            <UserIcon className="w-4 h-4" />
-                            <span>Por <span className="font-semibold text-[color:hsl(var(--foreground))]">{recipe.owner_name}</span></span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* BOTONERA DE ACCIONES */}
-                <div className="flex flex-wrap gap-3">
-                    <BotonPDF
-                        componente={DescargaRecetaPDF}
-                        recipe={recipe}
-                        etiqueta="PDF"
-                        className="btn-secondary shadow-sm cursor-pointer"
-                    />
-
-                    {!isOwner && (
-                        <button
-                            onClick={guardarEnMiBiblioteca}
-                            disabled={recipe.is_saved_by_user || guardando}
-                            className="btn-primary shadow-lg shadow-pink-500/20 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                            <BookmarkIcon className="w-5 h-5 mr-2" />
-                            {recipe.is_saved_by_user ? 'Ya está en tus recetas' : 'Guardar en mis recetas'}
-                        </button>
-                    )}
-
-                    {isOwner && (
-                        <>
-                            <Link
-                                to={`/recipes/edit/${recipe.id}`}
-                                className="btn-primary shadow-lg shadow-pink-500/20"
-                            >
-                                <PencilSquareIcon className="w-5 h-5 mr-2" /> Editar
-                            </Link>
-                            <button
-                                onClick={handleDelete}
-                                className="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors border border-transparent hover:border-red-100"
-                                title="Eliminar Receta"
-                            >
-                                <TrashIcon className="w-5 h-5" />
-                            </button>
-                        </>
-                    )}
-                </div>
-            </div>
-
-            {/* 4. CONTENIDO PRINCIPAL (GRID) */}
-            <div className="grid md:grid-cols-12 gap-8 lg:gap-12">
-
-                {/* COLUMNA IZQUIERDA: INGREDIENTES (Card Sticky) */}
-                <div className="md:col-span-4 lg:col-span-4">
-                    <div className="card sticky top-24 overflow-hidden border-l-4 border-l-[color:hsl(var(--secondary))]">
-                        <div className="p-6">
-                            <div className="flex justify-between items-baseline mb-6">
-                                <h3 className="text-xl font-bold font-serif text-[color:hsl(var(--foreground))]">
-                                    Ingredientes
-                                </h3>
-                                {/* Badge si se han cambiado las raciones */}
-                                {currentServings !== recipe.base_servings && (
-                                    <span className="text-[10px] font-bold bg-[color:hsl(var(--secondary))] text-[color:hsl(var(--secondary-foreground))] px-2 py-0.5 rounded-full uppercase tracking-wide">
-                                        Ajustado
-                                    </span>
-                                )}
-                            </div>
-
-                            <ul className="space-y-4">
-                                {recipe.ingredients.map((ing) => (
-                                    <li key={ing.id} className="flex items-start justify-between border-b border-dashed border-[color:hsl(var(--border))] pb-3 last:border-0 last:pb-0">
-                                        <span className="text-[color:hsl(var(--foreground))] font-medium text-sm">
-                                            {ing.ingredient_name}
-                                        </span>
-
-                                        <div className="flex items-baseline gap-1 ml-4 text-right">
-                                            <span className="text-[color:hsl(var(--foreground))] font-bold text-base transition-all duration-300">
-                                                {calculateQuantity(ing.quantity)}
-                                            </span>
-                                            <span className="text-[color:hsl(var(--muted-foreground))] text-xs font-normal">
-                                                {ing.unit}
-                                            </span>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-
-                            {recipe.ingredients.length === 0 && (
-                                <div className="text-center py-8 text-[color:hsl(var(--muted-foreground))]">
-                                    <p className="text-sm italic">No hay ingredientes listados.</p>
-                                </div>
-                            )}
-                        </div>
-                        {/* Decoración inferior */}
-                        <div className="h-1 bg-gradient-to-r from-[color:hsl(var(--secondary))] to-transparent opacity-50" />
-                    </div>
-                </div>
-
-                {/* COLUMNA DERECHA: INSTRUCCIONES */}
-                <div className="md:col-span-8 lg:col-span-8">
-                    <div className="flex items-center gap-3 mb-6">
-                        <div className="h-8 w-1 bg-[color:hsl(var(--primary))] rounded-full" />
-                        <h3 className="text-2xl font-bold text-[color:hsl(var(--foreground))] font-serif">
-                            Elaboración
-                        </h3>
-                    </div>
-
-                    {recipe.instructions ? (
-                        <div className="prose prose-lg dark:prose-invert prose-gray max-w-none leading-relaxed whitespace-pre-line text-[color:hsl(var(--foreground)/0.9)]">
-                            {recipe.instructions}
-                        </div>
-                    ) : (
-                        <div className="card p-10 text-center border-dashed bg-[color:hsl(var(--muted))]/30">
-                            <p className="text-[color:hsl(var(--muted-foreground))] italic mb-4">
-                                El autor no ha detallado los pasos para esta receta.
-                            </p>
-                            {isOwner && (
-                                <Link to={`/recipes/edit/${recipe.id}`} className="text-[color:hsl(var(--primary))] font-bold hover:underline">
-                                    + Añadir instrucciones ahora
-                                </Link>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-            </div>
-        </div>
+        </Pagina>
     );
 };

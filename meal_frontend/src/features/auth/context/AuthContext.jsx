@@ -1,165 +1,122 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { jwtDecode } from 'jwt-decode';
+import api, { pedirTodo } from '../../../api/axios';
 import { AuthContext } from './auth-context';
-import api, { listaDe } from '../../../api/axios';
-import { jwtDecode } from "jwt-decode";
+
+const leerJSON = (clave) => {
+    try {
+        return JSON.parse(localStorage.getItem(clave));
+    } catch {
+        localStorage.removeItem(clave);
+        return null;
+    }
+};
+
+const olvidarSesion = () => {
+    for (const clave of ['access_token', 'refresh_token', 'user_data', 'active_group']) {
+        localStorage.removeItem(clave);
+    }
+};
 
 /** Sesión guardada en el navegador, si el token sigue siendo válido. */
 const leerSesionGuardada = () => {
     const token = localStorage.getItem('access_token');
     if (!token) return null;
-
     try {
-        const { exp } = jwtDecode(token);
-        if (exp < Date.now() / 1000) return null;   // Caducado
+        if (jwtDecode(token).exp < Date.now() / 1000) return null;   // Caducado
     } catch {
-        return null;                                 // Token ilegible
+        return null;                                                 // Ilegible
     }
-
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-
-    const datos = localStorage.getItem('user_data');
-    try {
-        return datos ? JSON.parse(datos) : null;
-    } catch {
-        return null;
-    }
+    return leerJSON('user_data');
 };
 
-/** Grupo activo guardado en el navegador, si sigue siendo legible. */
-const leerGrupoGuardado = () => {
-    const guardado = localStorage.getItem('active_group');
-    if (!guardado) return null;
-    try {
-        return JSON.parse(guardado);
-    } catch {
-        localStorage.removeItem('active_group');
-        return null;
-    }
-};
+const claveDeLaCasa = (username) => `preference_active_group_${username}`;
 
 export const AuthProvider = ({ children }) => {
     // Se calcula al montar en lugar de dentro de un efecto: así no hay un
     // primer render "sin sesión" seguido de otro con ella.
-    const [user, setUser] = useState(() => leerSesionGuardada());
+    const [user, setUser] = useState(leerSesionGuardada);
+    const [activeGroup, setActiveGroup] = useState(() => leerJSON('active_group'));
+    const [grupos, setGrupos] = useState([]);
+    const [invitaciones, setInvitaciones] = useState([]);
 
-    const [activeGroup, setActiveGroup] = useState(() => leerGrupoGuardado());
+    const selectGroup = useCallback((grupo) => {
+        setActiveGroup(grupo);
+        const username = leerJSON('user_data')?.username;
 
-    // Declarado antes del efecto porque este lo llama cuando el token ha
-    // caducado; con la definición más abajo se usaba antes de existir.
+        // Es null al salir del último grupo: hay que limpiar, no guardar "null".
+        if (grupo) {
+            localStorage.setItem('active_group', JSON.stringify(grupo));
+            if (username) localStorage.setItem(claveDeLaCasa(username), JSON.stringify(grupo));
+        } else {
+            localStorage.removeItem('active_group');
+            if (username) localStorage.removeItem(claveDeLaCasa(username));
+        }
+    }, []);
+
     const logout = useCallback(() => {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('user_data');
+        olvidarSesion();
         setUser(null);
-
         setActiveGroup(null);
-        localStorage.removeItem('active_group');
+        setGrupos([]);
+        setInvitaciones([]);
     }, []);
 
+    /**
+     * Grupos e invitaciones, según el servidor.
+     *
+     * El grupo activo vive en el navegador y puede haberse quedado viejo: ya no
+     * existe, le han cambiado el nombre o las personas habituales. Y quien acaba
+     * de registrarse aún no tiene ninguno elegido.
+     */
+    const recargarGrupos = useCallback(async () => {
+        const [lista, pendientes] = await Promise.all([pedirTodo('groups/'), pedirTodo('invitations/')]);
+        setGrupos(lista);
+        setInvitaciones(pendientes);
+        const activo = leerJSON('active_group');
+        selectGroup(lista.find(g => g.id === activo?.id) ?? lista[0] ?? null);
+        return lista;
+    }, [selectGroup]);
+
+    const username = user?.username;
     useEffect(() => {
-        // Limpiar claves antiguas por si existen (migración silenciosa)
-        localStorage.removeItem('active_group_id');
-        localStorage.removeItem('active_group_name');
-
-        // El estado inicial ya es null cuando el token no vale, así que aquí
-        // solo queda tirar lo que quedó guardado. Nada de setState: sería un
-        // render extra para dejar las cosas como ya estaban.
-        if (localStorage.getItem('access_token') && !leerSesionGuardada()) {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('refresh_token');
-            localStorage.removeItem('user_data');
-            localStorage.removeItem('active_group');
-        }
-    }, []);
-
-    // Si hay sesión pero ningún grupo elegido, cogemos el primero del servidor.
-    // Sin esto, quien acaba de registrarse ve el planificador pero no puede
-    // planificar nada hasta que descubre que tiene que pasar por "Mis Grupos".
-    useEffect(() => {
-        if (!user || activeGroup) return;
-
-        let cancelado = false;
-        api.get('groups/')
-            .then(res => {
-                const grupos = listaDe(res);
-                if (!cancelado && grupos.length > 0) {
-                    seleccionarGrupo(grupos[0]);
-                }
-            })
-            .catch(() => {
-                // Sin grupos o sin red: la pantalla de Grupos ya lo gestiona.
-            });
-
-        return () => { cancelado = true; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user, activeGroup]);
-
-    const login = async (username, password) => {
-        const response = await api.post('token/', { username, password });
-
-        // Guardamos los tokens
-        localStorage.setItem('access_token', response.data.access);
-        localStorage.setItem('refresh_token', response.data.refresh);
-
-        // Guardamos datos del usuario para persistencia
-        const userData = { username };
-        localStorage.setItem('user_data', JSON.stringify(userData));
-
-        // El grupo activo se guardaba en una clave común, así que si en este
-        // navegador había entrado otra persona, la siguiente heredaba su grupo.
-        setActiveGroup(null);
-        localStorage.removeItem('active_group');
-
-        // Decodificamos para tener datos del usuario
-        // const decoded = jwtDecode(response.data.access); // No strictly needed just for username if we have it from input
-        setUser(userData);
-
-        // RESTORE USER PREFERENCE: Active Group
-        const savedPreference = localStorage.getItem(`preference_active_group_${username}`);
-        if (savedPreference) {
-            try {
-                const group = JSON.parse(savedPreference);
-                setActiveGroup(group);
-                // Sync session storage
-                localStorage.setItem('active_group', savedPreference);
-            } catch (e) {
-                console.error("Error restoring group preference:", e);
-            }
-        }
-
-        return true;
-    };
-
-    const register = async (userData) => {
-        await api.post('register/', userData);
-        // Después de registrarse, hacemos login automático
-        return login(userData.username, userData.password);
-    };
-
-    const seleccionarGrupo = (group) => {
-        setActiveGroup(group);
-
-        // group puede ser null cuando el usuario sale de su último grupo: en ese
-        // caso hay que limpiar, no guardar la cadena "null".
-        if (!group) {
-            localStorage.removeItem('active_group');
-            if (user?.username) {
-                localStorage.removeItem(`preference_active_group_${user.username}`);
-            }
+        if (!username) {
+            // Restos de una sesión caducada.
+            if (localStorage.getItem('access_token')) olvidarSesion();
             return;
         }
+        // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        recargarGrupos().catch(() => {
+            // Sin red se sigue con el grupo guardado; cada pantalla avisa de lo suyo.
+        });
+    }, [username, recargarGrupos]);
 
-        localStorage.setItem('active_group', JSON.stringify(group));
+    const login = useCallback(async (nombre, password) => {
+        const { data } = await api.post('token/', { username: nombre, password });
+        const datos = { username: nombre };
 
-        // SAVE USER PREFERENCE
-        if (user && user.username) {
-            localStorage.setItem(`preference_active_group_${user.username}`, JSON.stringify(group));
-        }
-    };
+        localStorage.setItem('access_token', data.access);
+        localStorage.setItem('refresh_token', data.refresh);
+        localStorage.setItem('user_data', JSON.stringify(datos));
 
-    return (
-        <AuthContext.Provider value={{ user, login, register, logout, activeGroup, selectGroup: seleccionarGrupo }}>
-            {children}
-        </AuthContext.Provider>
-    );
+        // El grupo de quien entra, no el de quien usó antes este navegador.
+        const suyo = leerJSON(claveDeLaCasa(nombre));
+        if (suyo) localStorage.setItem('active_group', JSON.stringify(suyo));
+        else localStorage.removeItem('active_group');
+
+        setActiveGroup(suyo);
+        setUser(datos);
+    }, []);
+
+    const register = useCallback(async (datos) => {
+        await api.post('register/', datos);
+        await login(datos.username, datos.password);
+    }, [login]);
+
+    const valor = useMemo(() => ({
+        user, login, register, logout, activeGroup, selectGroup, grupos, invitaciones, recargarGrupos,
+    }), [user, login, register, logout, activeGroup, selectGroup, grupos, invitaciones, recargarGrupos]);
+
+    return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;
 };

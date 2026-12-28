@@ -15,11 +15,12 @@ class TipoProductoSerializer(serializers.ModelSerializer):
 
 class ProductoSerializer(serializers.ModelSerializer):
     tipo_nombre = serializers.ReadOnlyField(source='tipo.nombre')
+    presentacion = serializers.ReadOnlyField()
 
     class Meta:
         model = Producto
         fields = ['id', 'proveedor', 'id_externo', 'nombre', 'marca', 'formato',
-                  'envase', 'tamano', 'es_pack', 'unidades_pack', 'miniatura',
+                  'envase', 'presentacion', 'tamano', 'es_pack', 'unidades_pack', 'miniatura',
                   'url_ficha', 'precio', 'precio_referencia', 'unidad_referencia',
                   'precio_anterior', 'precio_bajado', 'tipo', 'tipo_nombre',
                   'actualizado_en']

@@ -39,7 +39,7 @@ class Command(BaseCommand):
 
         # Con el catálogo al día, los ingredientes que aún no tenían tipo
         # genérico pueden encontrarlo ahora.
-        vinculados = vincular_ingredientes_con_tipos(proveedor)
+        vinculados = vincular_ingredientes_con_tipos()
 
         self.stdout.write(self.style.SUCCESS(
             f"Listo: {resumen['creados']} productos nuevos, "

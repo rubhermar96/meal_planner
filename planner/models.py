@@ -1,5 +1,5 @@
+from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models.functions import Lower
 from users.models import PlanningGroup
 from recipes.models import Meal
 from recipes.categorias import CATEGORIAS, CATEGORIA_POR_DEFECTO, sugerir_categoria
@@ -18,7 +18,9 @@ class DailyPlan(models.Model):
     ]
     group = models.ForeignKey(PlanningGroup, on_delete=models.CASCADE, related_name='plans')
     date = models.DateField(verbose_name="Fecha de consumo")
-    meal = models.ForeignKey(Meal, on_delete=models.CASCADE, null=True, blank=True)
+    # Al borrar una receta el plan se queda, con el nombre del plato apuntado (ver
+    # signals.py). Con CASCADE desaparecía del menú de toda la casa sin avisar.
+    meal = models.ForeignKey(Meal, on_delete=models.SET_NULL, null=True, blank=True)
 
     meal_slot = models.CharField(
         max_length=20, 
@@ -27,13 +29,16 @@ class DailyPlan(models.Model):
         verbose_name="Franja horaria"
     )
 
+    # Lo que se come cuando no hay receta: "Café con leche", "Pizzería".
     custom_name = models.CharField(max_length=200, null=True, blank=True)
     is_eating_out = models.BooleanField(default=False)
     
     # CLAVE DEL PROYECTO:
     # Aquí definimos para cuántas personas es la comida ESTE día.
     # Esto permite recalcular ingredientes sin tocar la receta original.
-    target_servings = models.PositiveIntegerField(default=4, verbose_name="Raciones para este día")
+    target_servings = models.PositiveIntegerField(
+        default=4, validators=[MinValueValidator(1)], verbose_name="Raciones para este día",
+    )
 
     class Meta:
         ordering = ['date', 'meal_slot'] # Ordenamos por fecha y luego por franja
@@ -79,9 +84,14 @@ class ShoppingListItem(models.Model):
     """
     shopping_list = models.ForeignKey(ShoppingList, related_name='items', on_delete=models.CASCADE)
     name = models.CharField(max_length=100)
-    quantity = models.FloatField(default=0)
+    quantity = models.FloatField(default=0, validators=[MinValueValidator(0)])
     unit = models.CharField(max_length=20, blank=True)
+    # Lo que no se puede sumar a la cantidad ("100 g y además 1 unidad"): va en la
+    # misma línea, porque en la tienda se compra una sola vez.
+    extra_quantity = models.CharField(max_length=100, blank=True)
     is_purchased = models.BooleanField(default=False)
+    # "Ya lo tengo en casa": no hace falta comprarlo esta semana.
+    at_home = models.BooleanField(default=False)
     # Se guarda en el propio item (y no se lee del ingrediente) porque los
     # productos añadidos a mano no vienen de ninguna receta.
     category = models.CharField(
@@ -112,35 +122,3 @@ class ShoppingListItem(models.Model):
     def __str__(self):
         status = "[X]" if self.is_purchased else "[ ]"
         return f"{status} {self.name} ({self.quantity} {self.unit})"
-
-class PantryItem(models.Model):
-    """
-    Lo que el grupo ya tiene en casa.
-
-    Al generar la lista de la compra se descuenta de lo que hace falta: sin
-    esto, la lista repetía cada semana el kilo de arroz que sigue en el armario.
-    """
-    group = models.ForeignKey(PlanningGroup, on_delete=models.CASCADE, related_name='pantry')
-    name = models.CharField(max_length=100)
-    quantity = models.FloatField(default=0)
-    unit = models.CharField(max_length=20, blank=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ['name']
-        constraints = [
-            # Una sola entrada por producto y unidad dentro del grupo: si no,
-            # la despensa acumularía líneas sueltas del mismo arroz.
-            models.UniqueConstraint(
-                Lower('name'), 'unit', 'group',
-                name='producto_unico_en_la_despensa',
-            ),
-        ]
-
-    def save(self, *args, **kwargs):
-        self.name = self.name.strip()
-        self.unit = normalize_unit(self.unit) if self.unit else ''
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return f"{self.name} ({self.quantity} {self.unit})"

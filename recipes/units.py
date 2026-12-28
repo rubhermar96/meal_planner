@@ -17,6 +17,7 @@ UNITS = {
     'cucharadita': ('tsp', 'cdta', 'cdta.', 'cdtas', 'cucharaditas'),
     'pizca': ('pizcas',),
     'taza': ('cup', 'cups', 'tazas'),
+    'al gusto': ('a gusto', 'c/s'),
 }
 
 DEFAULT_UNIT = 'gramos'

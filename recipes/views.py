@@ -7,6 +7,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from .models import Meal, Ingredient, RecipeIngredient
 from .serializers import MealSerializer, IngredientSerializer
+from .servicio import obtener_ingrediente
 from django.http import FileResponse, Http404
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
@@ -30,7 +31,7 @@ class IngredientViewSet(viewsets.ModelViewSet):
             if buscado:
                 visibles = visibles.filter(name__icontains=buscado)
 
-            return visibles
+            return visibles.order_by('name')
 
         # Para escritura los globales quedan fuera: los comparten todos los
         # usuarios, así que renombrarlos o borrarlos afectaría a la biblioteca
@@ -38,31 +39,10 @@ class IngredientViewSet(viewsets.ModelViewSet):
         return Ingredient.objects.filter(user=user)
 
     def perform_create(self, serializer):
-        nombre = serializer.validated_data['name'].strip()
-
-        # El selector del formulario crea el ingrediente al vuelo, así que es
-        # fácil acabar con "Tomate" y "tomate". Si ya existe uno equivalente
-        # (propio o global) devolvemos ese en lugar de duplicar.
-        existente = Ingredient.objects.filter(
-            Q(user=self.request.user) | Q(user__isnull=True),
-            name__iexact=nombre,
-        ).first()
-
-        if existente is not None:
-            serializer.instance = existente
-            return
-
-        # Al crear, asignamos al usuario actual
-        ingrediente = serializer.save(user=self.request.user, name=nombre)
-
-        # Y lo enlazamos con el tipo genérico del supermercado ("Arroz"), que es
-        # lo que luego permite elegir entre los quince arroces concretos.
-        # Import local: recipes no debe depender de precios al cargarse.
-        from precios.servicio import tipo_para_ingrediente
-        tipo = tipo_para_ingrediente(nombre)
-        if tipo is not None:
-            ingrediente.tipo_producto = tipo
-            ingrediente.save(update_fields=['tipo_producto'])
+        # Si ya hay uno equivalente ("Tomate" y "tomates") se devuelve ese.
+        serializer.instance = obtener_ingrediente(
+            self.request.user, serializer.validated_data['name']
+        )
 
 
 class MealViewSet(viewsets.ModelViewSet):
@@ -76,7 +56,9 @@ class MealViewSet(viewsets.ModelViewSet):
             Meal.objects
             .filter(Q(user=user) | Q(user__planning_groups__members=user))
             .distinct()
+            .select_related('user')
             .prefetch_related('ingredients__ingredient', 'favorited_by')
+            .order_by('name')
         )
 
     def get_queryset(self):
@@ -88,7 +70,9 @@ class MealViewSet(viewsets.ModelViewSet):
         # al serializar la lista completa.
         propias = (
             Meal.objects.filter(user=user)
+            .select_related('user')
             .prefetch_related('ingredients__ingredient', 'favorited_by')
+            .order_by('name')
         )
 
         # Editar o borrar sigue estando limitado a las recetas propias: las de
@@ -140,6 +124,7 @@ class MealViewSet(viewsets.ModelViewSet):
             new_meal = Meal.objects.create(
                 name=f"{original_meal.name}",
                 base_servings=original_meal.base_servings,
+                prep_minutes=original_meal.prep_minutes,
                 instructions=original_meal.instructions,
                 user=request.user, # ¡Ahora es mía!
                 source_meal=original_meal

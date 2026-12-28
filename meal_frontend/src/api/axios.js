@@ -52,4 +52,19 @@ export const listaDe = (res) => {
     return datos?.results ?? [];
 };
 
+/**
+ * Todos los elementos de un listado, siguiendo las páginas.
+ *
+ * Quedarse con la primera hacía desaparecer sin avisar lo que pasara de 100.
+ */
+export const pedirTodo = async (url, params) => {
+    let res = await api.get(url, { params });
+    const todo = [...listaDe(res)];
+    while (res.data?.next) {
+        res = await api.get(res.data.next);
+        todo.push(...listaDe(res));
+    }
+    return todo;
+};
+
 export default api;

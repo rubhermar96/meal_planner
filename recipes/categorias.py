@@ -9,6 +9,8 @@ etiqueta es solo lo que se muestra. El orden de esta lista es el de la lista de
 la compra.
 """
 
+from .texto import palabras
+
 CATEGORIAS = [
     ('VERDURA', 'Frutas y verduras'),
     ('PANADERIA', 'Panadería'),
@@ -37,11 +39,12 @@ _PISTAS = {
         'champiñon', 'champiñón', 'seta', 'puerro', 'apio', 'pepino', 'manzana',
         'platano', 'plátano', 'naranja', 'limon', 'limón', 'fresa', 'pera', 'uva',
         'aguacate', 'melon', 'melón', 'sandia', 'sandía', 'kiwi', 'piña', 'mango',
-        'judia verde', 'judía verde', 'guisante', 'col', 'coliflor', 'acelga',
+        'judia verde', 'judía verde', 'guisante', 'col', 'coliflor', 'acelga', 'ajo',
+        'rucula', 'canonigo', 'remolacha', 'nabo', 'calabaza', 'mandarina', 'melocoton',
     ),
     'CARNE': (
         'pollo', 'ternera', 'cerdo', 'cordero', 'pavo', 'jamon', 'jamón', 'chorizo',
-        'bacon', 'panceta', 'salchicha', 'lomo', 'carne', 'costilla', 'solomillo',
+        'conejo', 'hamburguesa', 'bacon', 'panceta', 'salchicha', 'lomo', 'carne', 'costilla', 'solomillo',
         'chuleta', 'longaniza', 'morcilla', 'fuet', 'salchichon', 'salchichón',
     ),
     'PESCADO': (
@@ -54,10 +57,10 @@ _PISTAS = {
         'requeson', 'requesón', 'kefir', 'kéfir', 'mozzarella', 'parmesano',
     ),
     'PANADERIA': (
-        'pan', 'baguette', 'chapata', 'bollo', 'croissant', 'tostada', 'molde',
-        'pan rallado', 'masa', 'hojaldre', 'pizza',
+        'pan', 'baguette', 'chapata', 'bollo', 'croissant', 'tostada', 'pan molde',
+        'masa', 'hojaldre', 'pizza',
     ),
-    'CONGELADOS': ('congelad', 'helado', 'hielo'),
+    'CONGELADOS': ('helado', 'hielo'),
     'BEBIDAS': (
         'agua', 'vino', 'cerveza', 'refresco', 'zumo', 'cafe', 'café', 'te', 'té',
         'infusion', 'infusión', 'coca', 'gaseosa', 'sidra',
@@ -69,25 +72,47 @@ _PISTAS = {
         'oregano', 'orégano', 'comino', 'canela', 'levadura', 'chocolate', 'miel',
         'mermelada', 'galleta', 'cereal', 'fideo', 'cuscus', 'cuscús', 'quinoa',
         'avena', 'almendra', 'nuez', 'pasa', 'aceituna', 'mostaza', 'mayonesa',
-        'ketchup', 'soja', 'curry', 'azafran', 'azafrán', 'laurel', 'perejil',
+        'ketchup', 'soja', 'curry', 'azafran', 'azafrán', 'laurel', 'perejil', 'pesto', 'pimenton', 'maiz',
+        'tomate triturado', 'cacao', 'nuez moscada', 'pan rallado',
     ),
 }
+
+
+def _indice_de_pistas():
+    """[(palabras de la pista, categoría)], calculado una sola vez."""
+    return [
+        (palabras(pista), clave)
+        for clave, pistas in _PISTAS.items()
+        for pista in pistas
+    ]
+
+
+_INDICE = _indice_de_pistas()
 
 
 def sugerir_categoria(nombre):
     """
     Adivina el pasillo a partir del nombre. Ante la duda devuelve 'OTROS':
     más vale dejarlo sin clasificar que mandar el pollo a la frutería.
+
+    Compara palabras enteras. Antes buscaba trozos de texto, y "chocolate"
+    acababa en la verdura porque contiene "col".
     """
-    if not nombre:
+    escritas = palabras(nombre)
+    if not escritas:
         return CATEGORIA_POR_DEFECTO
 
-    texto = str(nombre).strip().lower()
+    if any(p.startswith('congelad') or p.startswith('ultracongelad') for p in escritas):
+        return 'CONGELADOS'
 
-    # Se recorre en el orden de CATEGORIAS para que el resultado sea estable.
-    for clave, _ in CATEGORIAS:
-        for pista in _PISTAS.get(clave, ()):
-            if pista in texto:
-                return clave
+    mejor = None
+    for pista, categoria in _INDICE:
+        if not pista or not all(p in escritas for p in pista):
+            continue
+        # Gana la pista más concreta ("tomate frito" sobre "tomate") y, a
+        # igualdad, la que va antes: el caldo de pollo es un caldo.
+        puntos = (len(pista), -escritas.index(pista[0]))
+        if mejor is None or puntos > mejor[0]:
+            mejor = (puntos, categoria)
 
-    return CATEGORIA_POR_DEFECTO
+    return mejor[1] if mejor else CATEGORIA_POR_DEFECTO

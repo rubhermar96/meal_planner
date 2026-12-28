@@ -2,6 +2,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator
 from PIL import Image, ImageOps
 from io import BytesIO
 from django.core.files.base import ContentFile
@@ -67,7 +68,11 @@ class Meal(models.Model):
     # Comer fuera se resuelve en DailyPlan.is_eating_out, que no necesita que
     # exista una receta.
     name = models.CharField(max_length=200)
-    base_servings = models.PositiveIntegerField(default=2)
+    base_servings = models.PositiveIntegerField(default=2, validators=[MinValueValidator(1)])
+    # Opcional: sin dato no se enseña nada, en vez de un "0 min".
+    prep_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)], verbose_name="Minutos",
+    )
 
     # Local storage for images
     image = models.ImageField(upload_to='meals/', blank=True, null=True)
@@ -122,8 +127,12 @@ class Meal(models.Model):
 class RecipeIngredient(models.Model):
     meal = models.ForeignKey(Meal, on_delete=models.CASCADE, related_name='ingredients')
     ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE)
-    quantity = models.FloatField()
+    # Cero es "al gusto": se apunta en la lista, pero sin cantidad.
+    quantity = models.FloatField(validators=[MinValueValidator(0)])
     unit = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ['id']   # El orden en que se escribieron
 
     def save(self, *args, **kwargs):
         # Guardamos siempre la unidad canónica para que la lista de la compra

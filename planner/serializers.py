@@ -1,10 +1,8 @@
 from rest_framework import serializers
-from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem, Meal
+from .compra import elegir_productos, sincronizar_lista
+from .models import DailyPlan, ShoppingList, ShoppingListItem
 from recipes.serializers import MealSerializer
-from recipes.categorias import CATEGORIA_POR_DEFECTO, ORDEN
-from recipes.units import normalize_unit
-from precios.servicio import productos_por_nombre, tipos_por_nombre
-from django.db import transaction
+from django.db.models import Q
 
 
 class UserScopedRelationsMixin:
@@ -36,7 +34,11 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
 
     user_scoped_fields = {
         'group': lambda qs, user: qs.filter(members=user),
-        'meal': lambda qs, user: qs.filter(user=user),
+        # Las mías y las de quienes comparten grupo conmigo: si se ven en el
+        # recetario, también se pueden poner en el menú.
+        'meal': lambda qs, user: qs.filter(
+            Q(user=user) | Q(user__planning_groups__members=user)
+        ).distinct(),
     }
 
     class Meta:
@@ -47,25 +49,40 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
         }
 
     def validate(self, data):
-        # Si estamos editando (PATCH/PUT), usamos valores de la instancia si no vienen en data
-        if self.instance:
-            meal = data.get('meal', self.instance.meal)
-            is_eating_out = data.get('is_eating_out', self.instance.is_eating_out)
-            custom_name = data.get('custom_name', self.instance.custom_name)
-        else:
-            meal = data.get('meal')
-            is_eating_out = data.get('is_eating_out')
-            custom_name = data.get('custom_name')
+        def valor(campo):
+            return data.get(campo, getattr(self.instance, campo, None))
 
-        # Lógica de validación: O hay receta, O es comer fuera
-        if not meal and not is_eating_out:
-            raise serializers.ValidationError("Debes seleccionar una receta o indicar que comes fuera.")
-        
-        # Si es comer fuera, el nombre es obligatorio
-        if is_eating_out and not custom_name:
-            raise serializers.ValidationError("Si comes fuera, debes indicar el nombre del sitio.")
+        meal, group = valor('meal'), valor('group')
+        nombre = (valor('custom_name') or '').strip()
+
+        if valor('is_eating_out') and not nombre:
+            data['custom_name'] = nombre = 'Fuera de casa'
+
+        # Un café con leche no necesita receta: basta con el nombre.
+        if not meal and not nombre:
+            raise serializers.ValidationError("Elige una receta o escribe qué vais a comer.")
+
+        if meal and group and meal.user_id != self.context['request'].user.id:
+            if not group.members.filter(pk=meal.user_id).exists():
+                raise serializers.ValidationError(
+                    {'meal': ["Esa receta es de alguien que no está en este grupo."]}
+                )
 
         return data
+
+
+def resumen_de_producto(producto):
+    return {
+        'id': producto.id,
+        'nombre': producto.nombre,
+        'presentacion': producto.presentacion,
+        'miniatura': producto.miniatura,
+        'precio': producto.precio,
+        'precio_referencia': producto.precio_referencia,
+        'unidad_referencia': producto.unidad_referencia,
+        'actualizado_en': producto.actualizado_en,
+    }
+
 
 class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     """
@@ -73,11 +90,11 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
     suelto en /api/shopping-list-items/, que es lo que permite marcar un
     producto como comprado o añadir uno a mano.
     """
-    # Se rellenan desde ShoppingListSerializer, que resuelve los precios de toda
-    # la lista de una vez. Nulo significa "no lo sabemos", no "cero".
+    # Nulo significa "no lo sabemos", no "cero".
     coste = serializers.SerializerMethodField()
+    paquetes = serializers.SerializerMethodField()
     producto = serializers.SerializerMethodField()
-    tipo = serializers.SerializerMethodField()
+    sugerido = serializers.SerializerMethodField()
 
     user_scoped_fields = {
         'shopping_list': lambda qs, user: qs.filter(group__members=user),
@@ -85,51 +102,42 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
 
     class Meta:
         model = ShoppingListItem
-        fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'is_purchased',
-                  'is_custom', 'category', 'coste', 'producto', 'producto_elegido', 'tipo']
-        read_only_fields = ['is_custom']  # Lo decide la vista, no el cliente
+        fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'extra_quantity',
+                  'is_purchased', 'at_home', 'is_custom', 'category', 'coste', 'paquetes',
+                  'producto', 'producto_elegido', 'sugerido']
+        # Lo decide la vista, no el cliente
+        read_only_fields = ['is_custom', 'extra_quantity', 'producto_elegido']
 
-    def _producto_de(self, obj):
+    def _eleccion(self, obj):
         """
-        Qué producto se usa para esta línea, por orden de prioridad:
-          1. el elegido para ESTA lista,
-          2. el preferido del ingrediente,
-          3. ninguno (la línea se queda sin precio).
+        La lista entera llega ya resuelta en el contexto. Una línea suelta (al
+        tacharla, por ejemplo) se resuelve aquí.
         """
-        if obj.producto_elegido_id:
-            return obj.producto_elegido
-
-        productos = self.context.get('productos_por_nombre') or {}
-        return productos.get((obj.name or '').strip().lower())
-
-    def get_tipo(self, obj):
-        """Tipo genérico ('Arroz'), para poder ofrecer los candidatos."""
-        tipos = self.context.get('tipos_por_nombre') or {}
-        tipo = tipos.get((obj.name or '').strip().lower())
-        if tipo is None:
-            return None
-        return {'id': tipo.id, 'nombre': tipo.nombre}
+        elecciones = self.context.get('elecciones')
+        if elecciones is None:
+            elecciones = self.context.setdefault('_elecciones_sueltas', {})
+            if obj.id not in elecciones:
+                elecciones.update(
+                    elegir_productos([obj], obj.shopping_list.group) or {obj.id: None}
+                )
+        return elecciones.get(obj.id)
 
     def get_coste(self, obj):
-        producto = self._producto_de(obj)
-        if producto is None:
-            return None
-        return producto.coste_de(obj.quantity, obj.unit)
+        eleccion = self._eleccion(obj)
+        return eleccion.compra.coste if eleccion and eleccion.compra else None
+
+    def get_paquetes(self, obj):
+        eleccion = self._eleccion(obj)
+        return eleccion.compra.paquetes if eleccion and eleccion.compra else None
+
+    def get_sugerido(self, obj):
+        eleccion = self._eleccion(obj)
+        return bool(eleccion and eleccion.sugerido)
 
     def get_producto(self, obj):
-        producto = self._producto_de(obj)
-        if producto is None:
-            return None
-        return {
-            'id': producto.id,
-            'nombre': producto.nombre,
-            'miniatura': producto.miniatura,
-            'precio': producto.precio,
-            'precio_referencia': producto.precio_referencia,
-            'unidad_referencia': producto.unidad_referencia,
-            'precio_bajado': producto.precio_bajado,
-            'actualizado_en': producto.actualizado_en,
-        }
+        eleccion = self._eleccion(obj)
+        return resumen_de_producto(eleccion.producto) if eleccion else None
+
 
 class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
@@ -146,20 +154,17 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
                   'coste_estimado']
         read_only_fields = ['items', 'created_at'] # Items se generan solos
 
-    def _productos(self, obj):
-        """Precios de toda la lista en una sola consulta, no uno por línea."""
-        if not hasattr(self, '_cache_productos'):
-            nombres = [item.name for item in obj.items.all()]
-            self._cache_productos = productos_por_nombre(nombres)
-            self._cache_tipos = tipos_por_nombre(nombres)
-        return self._cache_productos
+    def _elecciones(self, obj):
+        """Los productos de toda la lista de una vez, no uno por línea."""
+        cache = self.context.setdefault('_elecciones_por_lista', {})
+        if obj.id not in cache:
+            cache[obj.id] = elegir_productos(
+                obj.items.select_related('producto_elegido__tipo'), obj.group
+            )
+        return cache[obj.id]
 
     def get_items(self, obj):
-        contexto = dict(
-            self.context,
-            productos_por_nombre=self._productos(obj),
-            tipos_por_nombre=self._cache_tipos,
-        )
+        contexto = dict(self.context, elecciones=self._elecciones(obj))
         return ShoppingListItemSerializer(obj.items.all(), many=True, context=contexto).data
 
     def get_coste_estimado(self, obj):
@@ -167,26 +172,22 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         Suma de lo que sí sabemos. Se acompaña de cuántas líneas quedan sin
         precio, para que nadie lea el total como si fuera la compra entera.
         """
-        productos = self._productos(obj)
-        total = 0
-        con_precio = sin_precio = 0
-
+        elecciones = self._elecciones(obj)
+        costes = []
         for item in obj.items.all():
-            producto = item.producto_elegido or productos.get((item.name or '').strip().lower())
-            coste = producto.coste_de(item.quantity, item.unit) if producto else None
-            if coste is None:
-                sin_precio += 1
-            else:
-                total += coste
-                con_precio += 1
+            if item.at_home:
+                continue
+            eleccion = elecciones.get(item.id)
+            costes.append(eleccion.compra.coste if eleccion and eleccion.compra else None)
 
-        if con_precio == 0:
+        conocidos = [c for c in costes if c is not None]
+        if not conocidos:
             return None
 
         return {
-            'total': round(total, 2),
-            'lineas_con_precio': con_precio,
-            'lineas_sin_precio': sin_precio,
+            'total': round(sum(conocidos), 2),
+            'lineas_con_precio': len(conocidos),
+            'lineas_sin_precio': len(costes) - len(conocidos),
         }
 
     def validate(self, data):
@@ -199,112 +200,10 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         return data
 
     def create(self, validated_data):
-        """
-        Genera (o regenera) la lista de un grupo para un rango de fechas.
-
-        Es idempotente a propósito: antes cada clic en "Generar" creaba una
-        lista nueva, así que la tabla se llenaba de listas huérfanas y no había
-        forma de volver a la anterior. Ahora se reutiliza la del mismo rango y:
-          - se respeta lo que ya estaba tachado,
-          - se conservan los productos añadidos a mano.
-        """
-        group = validated_data['group']
-        start_date = validated_data['start_date']
-        end_date = validated_data['end_date']
-
-        totales = self._calcular_totales(group, start_date, end_date)
-        totales = self._descontar_despensa(group, totales)
-
-        with transaction.atomic():
-            shopping_list = (
-                ShoppingList.objects
-                .filter(group=group, start_date=start_date, end_date=end_date)
-                .order_by('-created_at')
-                .first()
-            )
-            if shopping_list is None:
-                shopping_list = ShoppingList.objects.create(**validated_data)
-
-            generados = shopping_list.items.filter(is_custom=False)
-            ya_comprados = {
-                (item.name.lower(), item.unit)
-                for item in generados
-                if item.is_purchased
-            }
-            generados.delete()
-
-            ShoppingListItem.objects.bulk_create([
-                ShoppingListItem(
-                    shopping_list=shopping_list,
-                    name=nombre,
-                    quantity=round(cantidad, 2),
-                    unit=unidad,
-                    category=categoria,
-                    is_purchased=(nombre.lower(), unidad) in ya_comprados,
-                )
-                # bulk_create no pasa por save(), así que la categoría se fija
-                # aquí. El orden de lectura lo decide Meta.ordering; agrupar por
-                # pasillo es cosa de quien lo pinta.
-                for (nombre, unidad), (cantidad, categoria) in sorted(
-                    totales.items(), key=lambda t: (ORDEN.get(t[1][1], 99), t[0][0].lower())
-                )
-            ])
-
-        return shopping_list
-
-    @staticmethod
-    def _calcular_totales(group, start_date, end_date):
-        """Suma los ingredientes de los planes del rango, escalados por raciones."""
-        plans = DailyPlan.objects.filter(
-            group=group,
-            date__range=[start_date, end_date],
-            is_eating_out=False,
-            meal__isnull=False,  # Un plan sin receta no aporta ingredientes
-        ).select_related('meal').prefetch_related('meal__ingredients__ingredient')
-
-        totales = {}
-        for plan in plans:
-            # Cálculo de ratio (Raciones deseadas / Raciones base)
-            # Evitamos división por cero si la receta estuviera mal
-            base = plan.meal.base_servings if plan.meal.base_servings > 0 else 1
-            ratio = plan.target_servings / base
-
-            for recipe_ing in plan.meal.ingredients.all():
-                clave = (recipe_ing.ingredient.name, normalize_unit(recipe_ing.unit))
-                acumulado, _ = totales.get(clave, (0, CATEGORIA_POR_DEFECTO))
-                totales[clave] = (
-                    acumulado + recipe_ing.quantity * ratio,
-                    recipe_ing.ingredient.category,
-                )
-
-        return totales
-
-    @staticmethod
-    def _descontar_despensa(group, totales):
-        """Resta lo que ya hay en casa; lo que quede a cero desaparece."""
-        despensa = {
-            (item.name.lower(), item.unit): item.quantity
-            for item in PantryItem.objects.filter(group=group)
-        }
-        if not despensa:
-            return totales
-
-        resultado = {}
-        for (nombre, unidad), (cantidad, categoria) in totales.items():
-            disponible = despensa.get((nombre.lower(), unidad), 0)
-            pendiente = round(cantidad - disponible, 2)
-            if pendiente > 0:
-                resultado[(nombre, unidad)] = (pendiente, categoria)
-        return resultado
-
-class PantryItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
-    """Lo que el grupo ya tiene en casa."""
-    user_scoped_fields = {'group': lambda qs, user: qs.filter(members=user)}
-
-    class Meta:
-        model = PantryItem
-        fields = ['id', 'group', 'name', 'quantity', 'unit', 'updated_at']
-        read_only_fields = ['updated_at']
+        """Crea la lista de esos días o, si ya existe, la pone al día."""
+        return sincronizar_lista(
+            validated_data['group'], validated_data['start_date'], validated_data['end_date']
+        )
 
 
 class ListaCompartidaSerializer(serializers.ModelSerializer):
@@ -312,7 +211,19 @@ class ListaCompartidaSerializer(serializers.ModelSerializer):
     Versión pública y de solo lectura, para el enlace que se manda a quien va a
     comprar. No incluye el grupo ni nada que identifique a sus miembros.
     """
-    items = ShoppingListItemSerializer(many=True, read_only=True)
+    items = serializers.SerializerMethodField()
+
+    def get_items(self, obj):
+        # Lo que ya hay en casa no le interesa a quien va a comprar.
+        pendientes = [i for i in obj.items.select_related('producto_elegido__tipo') if not i.at_home]
+        contexto = dict(self.context, elecciones=elegir_productos(pendientes, obj.group))
+        return [
+            {k: v for k, v in item.items() if k in self.CAMPOS_PUBLICOS}
+            for item in ShoppingListItemSerializer(pendientes, many=True, context=contexto).data
+        ]
+
+    CAMPOS_PUBLICOS = {'id', 'name', 'quantity', 'unit', 'extra_quantity', 'is_purchased',
+                       'category', 'coste', 'paquetes', 'producto'}
 
     class Meta:
         model = ShoppingList

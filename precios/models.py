@@ -1,7 +1,28 @@
+import math
+from collections import namedtuple
+
 from django.db import models
 
 from recipes.models import Ingredient
 from recipes.units import a_unidad_de_referencia
+
+
+# Lo que hay que pagar en caja: envases enteros y su precio. `exacta` es falso
+# cuando la receta y el envase miden cosas distintas (dos cucharadas de aceite,
+# tres cebollas de una malla de un kilo) y se supone que con uno basta.
+Compra = namedtuple('Compra', 'paquetes coste exacta')
+
+# En qué se mide el contenido de un envase según cómo dé el precio el catálogo.
+_MAGNITUD = {
+    'kg': 'kg', '100 g': 'kg',
+    'l': 'l', '100 ml': 'l',
+    'ud': 'ud', 'dc': 'ud', 'dz': 'ud',
+}
+
+
+def _numero(valor):
+    """1.0 -> '1', 0.5 -> '0,5'"""
+    return f'{round(valor, 2):g}'.replace('.', ',')
 
 
 class Proveedor(models.TextChoices):
@@ -97,22 +118,68 @@ class Producto(models.Model):
             ),
         ]
 
-    def coste_de(self, cantidad, unidad):
-        """
-        Cuánto cuesta esa cantidad de este producto, o None si no se puede saber.
+    @property
+    def contenido(self):
+        """Cuánto trae un envase, en cada unidad en que se puede contar."""
+        contenido = {}
+        magnitud = _MAGNITUD.get(self.unidad_referencia)
 
-        Devuelve None (y no cero) cuando falta el precio o la unidad no es
-        convertible: en la interfaz se ve como "sin precio", que es honesto,
-        en lugar de sumar un cero que falsea el total.
+        if magnitud in ('kg', 'l') and self.tamano:
+            contenido[magnitud] = self.tamano
+
+        if self.unidades_pack:
+            contenido['ud'] = self.unidades_pack
+        elif magnitud == 'ud':
+            # Algunas piezas vienen con "0,35 unidades": es una pieza.
+            contenido['ud'] = max(self.tamano or 1, 1)
+        elif self.envase.lower() == 'pieza' and self.tipo_id and self.tipo.ruta.startswith('Fruta'):
+            # Dos limones son dos piezas. Pero cuatro "unidades" de bacon son
+            # lonchas, no cuatro piezas enteras.
+            contenido['ud'] = 1
+
+        return contenido
+
+    @property
+    def presentacion(self):
+        """Cómo se vende: 'Paquete de 1 kg', 'Pack de 6, 720 g'."""
+        magnitud = _MAGNITUD.get(self.unidad_referencia)
+        cantidad = self.contenido.get(magnitud)
+        if not cantidad or (magnitud == 'ud' and cantidad == 1):
+            medida = ''
+        elif magnitud == 'ud':
+            medida = f'{_numero(cantidad)} unidades'
+        elif cantidad < 1:
+            medida = f"{_numero(cantidad * 1000)} {'g' if magnitud == 'kg' else 'ml'}"
+        else:
+            medida = f'{_numero(cantidad)} {magnitud}'
+
+        envase = self.envase.strip()
+        if envase.lower().startswith('pack-'):
+            return ', '.join(filter(None, [f'Pack de {envase[5:]}', medida]))
+        if envase and medida:
+            return f'{envase} de {medida}'
+        return envase or medida[:1].upper() + medida[1:] or 'Unidad'
+
+    def compra_para(self, cantidad, unidad):
         """
-        if self.precio_referencia is None or not self.unidad_referencia:
+        Cuántos envases hay que comprar para esa cantidad y lo que cuestan.
+
+        Antes se cobraba la parte proporcional: 10 céntimos por la cucharada de
+        aceite. Pero en la tienda se paga la botella, y el total de la lista no
+        se parecía al del tique.
+
+        Devuelve None (y no cero) si no se sabe el precio.
+        """
+        if self.precio is None:
             return None
 
-        convertida, referencia = a_unidad_de_referencia(cantidad, unidad)
-        if convertida is None or referencia != self.unidad_referencia:
-            return None
+        convertida, referencia = a_unidad_de_referencia(cantidad or 0, unidad)
+        contiene = self.contenido.get(referencia)
+        exacta = bool(convertida is not None and contiene)
 
-        return round(float(self.precio_referencia) * convertida, 2)
+        # El margen evita que 0,3 / 0,1 = 3,0000000000000004 sean cuatro.
+        paquetes = max(1, math.ceil(convertida / contiene - 1e-6)) if exacta else 1
+        return Compra(paquetes, round(float(self.precio) * paquetes, 2), exacta)
 
     def __str__(self):
         return f"{self.nombre} ({self.get_proveedor_display()})"

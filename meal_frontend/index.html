@@ -1,10 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>meal_frontend</title>
+    <link rel="icon" type="image/svg+xml" href="/icono.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Planifica las comidas de la semana y ten la lista de la compra hecha." />
+    <meta name="theme-color" content="#ffffff" />
+    <title>MealPlanner</title>
+    <script>
+      // Antes de pintar nada: si esperase a React, quien usa el modo oscuro
+      // vería un fogonazo blanco en cada carga. La lógica está en useTema.js.
+      (function () {
+        var tema = null
+        try { tema = localStorage.getItem('theme') } catch { /* sin almacenamiento */ }
+        var oscuro = tema === 'dark' ||
+          (tema !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', oscuro)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

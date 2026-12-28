@@ -12,7 +12,9 @@ import tempfile
 from pathlib import Path
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -361,3 +363,70 @@ class FavoritasTests(APITestCase):
         self.assertEqual(resultados(self.client.get('/api/meals/?scope=favorites')), [])
         detalle = self.client.get(f'/api/meals/{self.mia.id}/').json()
         self.assertFalse(detalle['is_favorite'])
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class RecetaEscritaAManoTests(APITestCase):
+    """El formulario manda los ingredientes por su nombre, no por su ID."""
+
+    def setUp(self):
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.otro = User.objects.create_user('otro', 'otro@correo.com', 'ClaveSegura123')
+        self.client.force_authenticate(user=self.yo)
+
+    def _guardar(self, *ingredientes, **datos):
+        return self.client.post('/api/meals/', {
+            'name': 'Potaje', 'base_servings': 4, 'ingredients': list(ingredientes), **datos,
+        }, format='json')
+
+    def test_se_crean_los_ingredientes_que_no_existen(self):
+        Ingredient.objects.create(name='Huevo', user=self.yo)
+        respuesta = self._guardar(
+            {'name': 'garbanzos', 'quantity': 400, 'unit': 'g'},
+            {'name': 'Huevos', 'quantity': 2, 'unit': 'ud'},
+            {'name': 'Sal', 'quantity': 0, 'unit': 'al gusto'},
+            prep_minutes=30,
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED, respuesta.content)
+        datos = respuesta.json()
+        self.assertEqual(datos['prep_minutes'], 30)
+        self.assertEqual(
+            [(i['ingredient_name'], i['quantity'], i['unit']) for i in datos['ingredients']],
+            [('Garbanzos', 400, 'gramos'), ('Huevo', 2, 'unidades'), ('Sal', 0, 'al gusto')],
+        )
+
+    def test_al_editar_se_devuelven_los_ingredientes_nuevos(self):
+        receta = self._guardar({'name': 'Garbanzos', 'quantity': 400, 'unit': 'g'}).json()
+        editada = self.client.patch(f"/api/meals/{receta['id']}/", {
+            'ingredients': [{'name': 'Lentejas', 'quantity': 300, 'unit': 'g'}],
+        }, format='json').json()
+        self.assertEqual([i['ingredient_name'] for i in editada['ingredients']], ['Lentejas'])
+
+    def test_no_se_puede_usar_el_ingrediente_de_otra_persona(self):
+        secreto = Ingredient.objects.create(name='Secreto', user=self.otro)
+        respuesta = self._guardar({'ingredient': secreto.id, 'quantity': 1, 'unit': 'g'})
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertNotIn('Secreto', respuesta.content.decode())
+
+    def test_los_datos_imposibles_se_rechazan_y_no_dejan_media_receta(self):
+        for ingrediente in ({'quantity': 1, 'unit': 'g'}, {'name': ' ', 'quantity': 1, 'unit': 'g'},
+                            {'name': 'Sal', 'quantity': -1, 'unit': 'g'}):
+            with self.subTest(ingrediente=ingrediente):
+                self.assertEqual(self._guardar(ingrediente).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self._guardar(base_servings=0).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Meal.objects.exists())
+
+    def test_el_listado_no_hace_mas_consultas_cuantas_mas_recetas_hay(self):
+        grupo = PlanningGroup.objects.create(name='Casa')
+        grupo.members.add(self.yo, self.otro)
+
+        def consultas():
+            with CaptureQueriesContext(connection) as contexto:
+                self.client.get('/api/meals/')
+            return len(contexto)
+
+        Meal.objects.create(name='A', user=self.otro)
+        pocas = consultas()
+        for i in range(10):
+            Meal.objects.create(name=f'B{i}', user=self.otro)
+        self.assertEqual(consultas(), pocas)

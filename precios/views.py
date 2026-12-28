@@ -7,7 +7,8 @@ from rest_framework.response import Response
 from recipes.models import Ingredient
 from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .serializers import EquivalenciaSerializer, ProductoSerializer, TipoProductoSerializer
-from .servicio import buscar_productos, emparejar
+from .catalogo import buscar as buscar_en_catalogo
+from .servicio import emparejar
 
 
 @api_view(['GET'])
@@ -33,7 +34,7 @@ def buscar(request):
             .order_by('precio_referencia', 'nombre')
         )
     else:
-        productos = buscar_productos(texto, proveedor=proveedor)
+        productos = buscar_en_catalogo(texto)
 
     return Response({
         'catalogo_vacio': not Producto.objects.filter(proveedor=proveedor).exists(),
@@ -79,6 +80,7 @@ class EquivalenciaViewSet(mixins.ListModelMixin,
             EquivalenciaIngrediente.objects
             .filter(ingrediente__in=self._ingredientes_permitidos())
             .select_related('producto', 'ingrediente')
+            .order_by('id')
         )
 
     def perform_create(self, serializer):

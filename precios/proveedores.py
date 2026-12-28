@@ -16,7 +16,6 @@ métodos y registrarla en PROVEEDORES.
 import logging
 
 import requests
-from django.utils.text import slugify
 
 from .models import Proveedor
 
@@ -188,7 +187,3 @@ def obtener_proveedor(clave=Proveedor.MERCADONA):
         raise ErrorDeProveedor(f"No hay ningún proveedor de precios llamado {clave}")
     return clase()
 
-
-def normalizar_para_buscar(texto):
-    """Clave de comparación tolerante a acentos y mayúsculas."""
-    return slugify(texto or '').replace('-', ' ')

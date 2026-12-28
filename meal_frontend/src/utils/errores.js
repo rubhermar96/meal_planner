@@ -1,3 +1,9 @@
+const textosDe = (valor) => {
+    if (typeof valor === 'string') return valor.trim() ? [valor] : [];
+    if (valor && typeof valor === 'object') return Object.values(valor).flatMap(textosDe);
+    return [];
+};
+
 /**
  * Convierte el error de una petición en algo que se le pueda enseñar a alguien.
  *
@@ -14,10 +20,9 @@ export const mensajeDeError = (error, porDefecto = 'Algo ha fallado, inténtalo 
         if (typeof datos.error === 'string') return datos.error;
         if (typeof datos.detail === 'string') return datos.detail;
 
-        // Errores por campo: nos quedamos con el primero que tenga texto.
-        const textos = Object.values(datos)
-            .flat()
-            .filter(v => typeof v === 'string' && v.trim());
+        // Errores por campo. Los de una lista (los ingredientes de una receta)
+        // vienen anidados, y se repiten si fallan varios por lo mismo.
+        const textos = [...new Set(textosDe(datos))];
         if (textos.length) return textos.join(' ');
     }
 

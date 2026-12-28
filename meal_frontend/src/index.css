@@ -1,115 +1,141 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 
 /*
- * El botón de tema añade la clase .dark en <html>, pero en Tailwind v4 la
- * variante dark: mira por defecto la preferencia del sistema operativo. Sin
- * esta línea, todas las clases dark: de la aplicación se ignoraban al cambiar
- * de tema (solo cambiaban los colores definidos con variables CSS) y hacían
- * caso al sistema, que es justo lo contrario de lo que espera el usuario.
+ * El tema se elige con la clase .dark en <html> (ver useTema.js). Sin esta línea
+ * la variante dark: de Tailwind miraría la preferencia del sistema operativo y
+ * no haría caso de lo que se elige en la aplicación.
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer base {
-    :root {
-        /* Base */
-        --background: 0 0% 100%;
-        /* Blanco */
-        --foreground: 343 47% 10%;
-        /* Texto casi negro (tinte rojizo) */
+/*
+ * Diseño "Líneas": blanco y negro, líneas finas y un solo color, que marca hoy.
+ * Los nombres dicen para qué es cada tono, no cuál es, porque en oscuro cambian.
+ */
+:root {
+    color-scheme: light;
+    --fondo: #ffffff;
+    --panel: #ffffff;
+    --tinta: #17181a;
+    --apagado: #666b73;      /* Texto secundario */
+    --tenue: #80868f;        /* Solo iconos y texto desactivado */
+    --linea: #e7e8ea;
+    --campo: #cfd2d7;        /* Borde de lo que se puede tocar o escribir */
+    --relleno: #f4f4f5;
+    --primario: #17181a;
+    --sobre-primario: #ffffff;
+    --acento: #b93c18;
+    --error: #b42318;
+    --velo: rgb(17 18 20 / 0.4);
+}
 
-        /* Superficies (Tarjetas) */
-        --card: 0 0% 100%;
-        --card-foreground: 343 47% 10%;
-        --border: 220 13% 91%;
-        /* Gris muy suave para bordes */
+.dark {
+    color-scheme: dark;
+    --fondo: #111214;
+    --panel: #1a1b1e;
+    --tinta: #f2f2f3;
+    --apagado: #a1a6ae;
+    --tenue: #7d838c;
+    --linea: #2a2c31;
+    --campo: #43464d;
+    --relleno: #25272b;
+    --primario: #f2f2f3;
+    --sobre-primario: #111214;
+    --acento: #ff9472;
+    --error: #ff8f85;
+    --velo: rgb(0 0 0 / 0.6);
+}
 
-        /* TU COLOR PRINCIPAL (Berry #BB4365) */
-        /* HSL aprox: 343, 47%, 50% */
-        --primary: 343 47% 50%;
-        --primary-foreground: 0 0% 100%;
-        /* Texto blanco sobre berry */
-
-        /* TU COLOR SECUNDARIO (Lemon #FAEF7C) */
-        /* HSL aprox: 54, 92%, 73% */
-        --secondary: 54 92% 73%;
-        --secondary-foreground: 343 47% 20%;
-        /* Texto oscuro sobre limón */
-
-        /* Destructive (Rojos error) */
-        --destructive: 0 84% 60%;
-        --destructive-foreground: 0 0% 100%;
-
-        /* Inputs y Anillos */
-        --input: 220 13% 91%;
-        --ring: 343 47% 50%;
-
-        --radius: 0.75rem;
-        /* Bordes redondeados modernos */
-
-        --muted: 210 40% 96.1%;
-        --muted-foreground: 215.4 16.3% 46.9%;
-    }
-
-    /* MODO OSCURO */
-    .dark {
-        --background: 343 30% 10%;
-        /* Berry muy oscuro casi negro */
-        --foreground: 54 20% 90%;
-        /* Blanco amarillento */
-
-        --card: 343 30% 13%;
-        --card-foreground: 54 20% 90%;
-        --border: 343 30% 20%;
-
-        --primary: 343 47% 60%;
-        /* Berry un poco más luminoso */
-        --primary-foreground: 0 0% 100%;
-
-        --secondary: 54 92% 60%;
-        /* Lemon un poco más oscuro */
-        --secondary-foreground: 343 47% 10%;
-
-        --input: 343 30% 20%;
-        --ring: 54 92% 60%;
-
-        --muted: 343 30% 20%;
-        --muted-foreground: 215 20.2% 65.1%;
-    }
+@theme inline {
+    --font-sans: "Geist Variable", "Helvetica Neue", Arial, sans-serif;
+    --color-fondo: var(--fondo);
+    --color-panel: var(--panel);
+    --color-tinta: var(--tinta);
+    --color-apagado: var(--apagado);
+    --color-tenue: var(--tenue);
+    --color-linea: var(--linea);
+    --color-campo: var(--campo);
+    --color-relleno: var(--relleno);
+    --color-primario: var(--primario);
+    --color-sobre-primario: var(--sobre-primario);
+    --color-acento: var(--acento);
+    --color-error: var(--error);
 }
 
 @layer base {
     * {
-        @apply border-[color:hsl(var(--border))];
+        @apply border-linea;
     }
 
-    button {
-        @apply cursor-pointer;
+    html {
+        -webkit-tap-highlight-color: transparent;
     }
 
     body {
-        @apply bg-[color:hsl(var(--background))] text-[color:hsl(var(--foreground))] overflow-x-hidden;
+        @apply bg-fondo text-tinta font-sans text-base leading-[22px] antialiased;
+    }
+
+    button:not(:disabled), label[for], summary {
+        cursor: pointer;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--tinta);
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+
+    ::-webkit-search-cancel-button {
+        filter: grayscale(1);
+    }
+
+    dialog::backdrop {
+        background: var(--velo);
     }
 }
 
-/* Clases de utilidad estilo Shadcn */
 @layer components {
-    .btn-primary {
-        @apply bg-[color:hsl(var(--primary))] text-[color:hsl(var(--primary-foreground))] hover:opacity-90 inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:hsl(var(--ring))];
+    .titulo {
+        @apply text-[26px] leading-[30px] font-semibold tracking-[-0.02em] lg:text-[28px] lg:leading-[34px];
     }
 
-    .btn-secondary {
-        @apply bg-[color:hsl(var(--secondary))] text-[color:hsl(var(--secondary-foreground))] hover:opacity-80 inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-colors;
+    .subtitulo {
+        @apply text-xl leading-[26px] font-semibold tracking-[-0.01em];
     }
 
-    .btn-ghost {
-        @apply hover:bg-gray-100 dark:hover:bg-gray-800 text-[color:hsl(var(--foreground))] inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-colors;
+    /* Cabecera de un grupo de filas: pasillo de la compra, sección de una página */
+    .rotulo {
+        @apply text-[13px] leading-4 font-medium text-apagado;
     }
 
-    .card {
-        @apply rounded-xl border bg-[color:hsl(var(--card))] text-[color:hsl(var(--card-foreground))] shadow-sm;
+    .nota {
+        @apply text-sm leading-[19px] text-apagado;
     }
 
-    .input {
-        @apply flex h-10 w-full rounded-md border border-[color:hsl(var(--input))] bg-transparent px-3 py-2 text-sm placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:hsl(var(--ring))];
+    .boton {
+        @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-campo px-4 text-center font-medium transition-colors hover:bg-relleno disabled:opacity-50;
+    }
+
+    .boton-primario {
+        @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primario px-4 text-center font-medium text-sobre-primario transition-opacity hover:opacity-85 disabled:opacity-50;
+    }
+
+    .boton-icono {
+        @apply inline-flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-relleno disabled:opacity-30 disabled:hover:bg-transparent;
+    }
+
+    .campo {
+        @apply block min-h-11 w-full rounded-lg border border-campo bg-transparent px-3 py-2 text-base font-normal text-tinta placeholder:text-apagado;
+    }
+
+    .enlace {
+        @apply font-medium underline decoration-campo underline-offset-4 hover:decoration-tinta;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
     }
 }

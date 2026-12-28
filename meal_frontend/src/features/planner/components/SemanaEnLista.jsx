@@ -1,0 +1,66 @@
+import { PlusIcon } from '@heroicons/react/24/outline';
+import { FRANJAS, franja } from '../../../utils/franjas';
+import { diaCorto, diaLargo, iso } from '../../../utils/fechas';
+import { nombreDelPlan } from '../hooks/useMenu';
+
+/**
+ * La semana en el móvil: los siete días seguidos.
+ *
+ * Cada día enseña solo lo que tiene. Los huecos vacíos ocupaban media pantalla y
+ * no dejaban ver más que un día a la vez.
+ */
+export const SemanaEnLista = ({ dias, planes, personasHabituales, onAbrir, onAnyadir }) => {
+    const hoy = iso(new Date());
+
+    return dias.map(dia => {
+        const fecha = iso(dia);
+        const esHoy = fecha === hoy;
+        const suyos = FRANJAS.flatMap(f => planes.filter(p => p.date === fecha && p.meal_slot === f.clave));
+
+        return (
+            <section key={fecha} aria-label={diaLargo(dia)} className="flex border-t py-1.5">
+                <div className="w-[42px] shrink-0 pt-[5px]">
+                    <p className={`text-[13px] leading-4 ${esHoy ? 'text-acento' : 'text-apagado'}`}>
+                        {esHoy ? 'Hoy' : diaCorto(dia)}
+                    </p>
+                    <p className={`text-[19px] leading-[23px] font-semibold tabular-nums ${esHoy ? 'text-acento' : ''}`}>
+                        {dia.getDate()}
+                    </p>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                    {suyos.map(plan => (
+                        <button
+                            key={plan.id}
+                            type="button"
+                            onClick={() => onAbrir(plan)}
+                            className="flex min-h-11 w-full items-center py-1 text-left"
+                        >
+                            <span className="w-[74px] shrink-0 text-sm text-apagado">{franja(plan.meal_slot).nombre}</span>
+                            <span className="min-w-0 flex-1 font-medium break-words">{nombreDelPlan(plan)}</span>
+                            {plan.meal && plan.target_servings !== personasHabituales && (
+                                <span className="pl-1.5 text-[13px] whitespace-nowrap text-apagado">
+                                    {plan.target_servings} pers.
+                                </span>
+                            )}
+                        </button>
+                    ))}
+                    {suyos.length === 0 && (
+                        <button type="button" onClick={() => onAnyadir(dia)} className="min-h-11 w-full text-left text-apagado">
+                            Sin planificar
+                        </button>
+                    )}
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => onAnyadir(dia)}
+                    aria-label={`Añadir al ${diaLargo(dia)}`}
+                    className="boton-icono -mr-2.5 text-apagado"
+                >
+                    <PlusIcon className="size-5" />
+                </button>
+            </section>
+        );
+    });
+};

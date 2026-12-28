@@ -5,15 +5,15 @@
  * recorrer la tienda, así que la lista de la compra se agrupa siguiéndolo.
  */
 export const CATEGORIAS = [
-    { value: 'VERDURA', label: 'Frutas y verduras', emoji: '🥬' },
-    { value: 'PANADERIA', label: 'Panadería', emoji: '🥖' },
-    { value: 'CARNE', label: 'Carnicería', emoji: '🥩' },
-    { value: 'PESCADO', label: 'Pescadería', emoji: '🐟' },
-    { value: 'LACTEOS', label: 'Lácteos y huevos', emoji: '🥛' },
-    { value: 'DESPENSA', label: 'Despensa', emoji: '🥫' },
-    { value: 'CONGELADOS', label: 'Congelados', emoji: '🧊' },
-    { value: 'BEBIDAS', label: 'Bebidas', emoji: '🥤' },
-    { value: 'OTROS', label: 'Otros', emoji: '🛒' },
+    { value: 'VERDURA', label: 'Frutas y verduras' },
+    { value: 'PANADERIA', label: 'Panadería' },
+    { value: 'CARNE', label: 'Carnicería' },
+    { value: 'PESCADO', label: 'Pescadería' },
+    { value: 'LACTEOS', label: 'Lácteos y huevos' },
+    { value: 'DESPENSA', label: 'Despensa' },
+    { value: 'CONGELADOS', label: 'Congelados' },
+    { value: 'BEBIDAS', label: 'Bebidas' },
+    { value: 'OTROS', label: 'Otros' },
 ];
 
 const POR_CLAVE = Object.fromEntries(CATEGORIAS.map(c => [c.value, c]));

@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
@@ -6,7 +8,6 @@ from planner.views import (
     DailyPlanViewSet,
     ShoppingListViewSet,
     ShoppingListItemViewSet,
-    PantryItemViewSet,
     ListaCompartidaView,
 )
 from precios.views import EquivalenciaViewSet, buscar as buscar_precios, tipos as tipos_producto
@@ -28,7 +29,6 @@ router.register(r'ingredients', IngredientViewSet)
 router.register(r'plans', DailyPlanViewSet)
 router.register(r'shopping-lists', ShoppingListViewSet)
 router.register(r'shopping-list-items', ShoppingListItemViewSet)
-router.register(r'pantry', PantryItemViewSet)
 router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
 router.register(r'invitations', GroupInvitationViewSet, basename='invitation')
@@ -48,3 +48,7 @@ urlpatterns = [
     path('api/shared-list/<uuid:token>/', ListaCompartidaView.as_view(), name='shared_list'),
     path('api/media-proxy/<path:filepath>', MediaProxyView.as_view(), name='media_proxy'),
 ]
+
+# En desarrollo las fotos las sirve Django; en el servidor, nginx. static() no
+# añade nada si DEBUG está desactivado.
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

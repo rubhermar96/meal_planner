@@ -13,22 +13,12 @@ from django.db import transaction
 from django.db.models import Q
 
 from recipes.models import Ingredient
+from recipes.texto import clave
+from .catalogo import tipo_de
 from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .proveedores import ErrorDeProveedor, obtener_proveedor
 
 logger = logging.getLogger(__name__)
-
-
-def buscar_productos(texto, proveedor=Proveedor.MERCADONA, limite=20):
-    """Busca en el catálogo local por nombre o marca."""
-    texto = (texto or '').strip()
-    if not texto:
-        return Producto.objects.none()
-
-    return Producto.objects.filter(
-        Q(nombre__icontains=texto) | Q(marca__icontains=texto),
-        proveedor=proveedor,
-    )[:limite]
 
 
 def guardar_tipo(datos_tipo, proveedor, ruta=''):
@@ -113,43 +103,17 @@ def sincronizar_catalogo(proveedor=Proveedor.MERCADONA, registrar=logger.info):
     }
 
 
-def tipo_para_ingrediente(nombre, proveedor=Proveedor.MERCADONA):
+def vincular_ingredientes_con_tipos():
     """
-    Tipo genérico que encaja con ese nombre, o None.
-
-    Se prueba del nombre más largo al más corto para que "Leche entera" gane a
-    "Leche". Si el catálogo está vacío simplemente no hay tipo, y todo lo demás
-    sigue funcionando igual.
-    """
-    limpio = (nombre or '').strip().lower()
-    if not limpio:
-        return None
-
-    tipos = sorted(
-        TipoProducto.objects.filter(proveedor=proveedor),
-        key=lambda t: len(t.nombre),
-        reverse=True,
-    )
-    for tipo in tipos:
-        tipo_nombre = tipo.nombre.strip().lower()
-        if tipo_nombre and (tipo_nombre in limpio or limpio in tipo_nombre):
-            return tipo
-    return None
-
-
-def vincular_ingredientes_con_tipos(proveedor=Proveedor.MERCADONA):
-    """
-    Asocia cada ingrediente con el tipo genérico cuyo nombre encaja.
-
-    Se busca del nombre más largo al más corto para que "Leche entera" gane a
-    "Leche". Solo se tocan los ingredientes que aún no tienen tipo: una elección
-    hecha a mano no se pisa nunca.
+    Asocia cada ingrediente con el tipo genérico ("Arroz") del producto que más
+    se le parece. Solo se tocan los que aún no tienen tipo: una elección hecha a
+    mano no se pisa nunca.
     """
     vinculados = 0
     for ingrediente in Ingredient.objects.filter(tipo_producto__isnull=True):
-        tipo = tipo_para_ingrediente(ingrediente.name, proveedor)
+        tipo = tipo_de(ingrediente.name, ingrediente.category)
         if tipo is not None:
-            ingrediente.tipo_producto = tipo
+            ingrediente.tipo_producto_id = tipo
             ingrediente.save(update_fields=['tipo_producto'])
             vinculados += 1
 
@@ -168,62 +132,37 @@ def emparejar(ingrediente, producto):
     return EquivalenciaIngrediente.objects.create(ingrediente=ingrediente, producto=producto)
 
 
-def productos_por_nombre(nombres, proveedor=Proveedor.MERCADONA):
-    """
-    {nombre en minúsculas: Producto} para una lista de nombres de ingrediente.
+def _ingredientes_del_grupo(grupo):
+    return Ingredient.objects.filter(Q(user__in=grupo.members.all()) | Q(user__isnull=True))
 
-    Las líneas de la compra guardan el nombre como texto (para poder añadir a
-    mano cosas que no son ingredientes), así que la equivalencia se busca por
-    nombre en lugar de por clave ajena.
-    """
-    nombres_limpios = {n.strip().lower() for n in nombres if n}
-    if not nombres_limpios:
-        return {}
 
+def recordar_producto(grupo, nombre, producto):
+    """
+    Deja ese producto como el habitual del grupo para ese ingrediente.
+
+    Cada miembro puede tener su propio "Arroz", así que se guarda en todos: la
+    compra es de la casa, y no debe depender de quién escribió la receta.
+    """
+    buscada = clave(nombre)
+    iguales = [i for i in _ingredientes_del_grupo(grupo).filter(user__isnull=False)
+               if clave(i.name) == buscada]
+    for ingrediente in iguales:
+        emparejar(ingrediente, producto)
+    return len(iguales)
+
+
+def productos_habituales(grupo, proveedor=Proveedor.MERCADONA):
+    """
+    {clave del nombre: Producto} con lo que ese grupo suele comprar.
+
+    Solo mira los ingredientes del grupo. Antes se buscaba entre los de toda la
+    plataforma, y lo que elegía un desconocido aparecía en tu lista.
+    """
     equivalencias = (
         EquivalenciaIngrediente.objects
-        .filter(producto__proveedor=proveedor)
-        .select_related('producto', 'ingrediente')
+        .filter(producto__proveedor=proveedor, ingrediente__in=_ingredientes_del_grupo(grupo))
+        .select_related('producto__tipo', 'ingrediente')
+        .order_by('creada_en')
     )
-
-    resultado = {}
-    for equivalencia in equivalencias:
-        clave = equivalencia.ingrediente.name.strip().lower()
-        if clave in nombres_limpios and clave not in resultado:
-            resultado[clave] = equivalencia.producto
-
-    return resultado
-
-
-def tipos_por_nombre(nombres, proveedor=Proveedor.MERCADONA):
-    """{nombre de ingrediente en minúsculas: TipoProducto} para esos nombres."""
-    nombres_limpios = {n.strip().lower() for n in nombres if n}
-    if not nombres_limpios:
-        return {}
-
-    resultado = {}
-    ingredientes = (
-        Ingredient.objects
-        .filter(tipo_producto__isnull=False, tipo_producto__proveedor=proveedor)
-        .select_related('tipo_producto')
-    )
-    for ingrediente in ingredientes:
-        clave = ingrediente.name.strip().lower()
-        if clave in nombres_limpios and clave not in resultado:
-            resultado[clave] = ingrediente.tipo_producto
-
-    return resultado
-
-
-def ingredientes_por_nombre(nombres):
-    """Ingredientes existentes que coinciden con esos nombres."""
-    nombres_limpios = {n.strip().lower() for n in nombres if n}
-    if not nombres_limpios:
-        return {}
-
-    encontrados = {}
-    for ingrediente in Ingredient.objects.all().only('id', 'name'):
-        clave = ingrediente.name.strip().lower()
-        if clave in nombres_limpios and clave not in encontrados:
-            encontrados[clave] = ingrediente
-    return encontrados
+    # En orden de creación: si dos miembros discrepan, manda lo último elegido.
+    return {clave(e.ingrediente.name): e.producto for e in equivalencias}

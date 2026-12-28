@@ -15,6 +15,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from recipes.models import Ingredient
+from . import catalogo
 from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .proveedores import ErrorDeProveedor, ProveedorMercadona
 from .servicio import emparejar, sincronizar_catalogo, vincular_ingredientes_con_tipos
@@ -59,40 +60,128 @@ class TraduccionTests(APITestCase):
         self.assertIsNone(datos['precio'])
 
 
-class CosteTests(APITestCase):
-    def setUp(self):
-        self.producto = Producto.objects.create(
-            proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Pechuga de pollo',
-            precio=Decimal('5.50'), precio_referencia=Decimal('6.90'),
-            unidad_referencia='kg',
-        )
+class CompraTests(APITestCase):
+    """En la tienda se pagan envases enteros, no la parte proporcional."""
 
-    def test_calcula_el_coste_de_una_cantidad(self):
-        # 200 g a 6,90 €/kg = 1,38 €
-        self.assertEqual(self.producto.coste_de(200, 'gramos'), 1.38)
+    def _producto(self, **datos):
+        base = dict(proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Pechuga de pollo',
+                    envase='Bandeja', tamano=0.6, precio=Decimal('4.60'), unidad_referencia='kg')
+        return Producto(**{**base, **datos})
 
-    def test_acepta_unidades_equivalentes(self):
-        self.assertEqual(self.producto.coste_de(200, 'gr'), 1.38)
+    def test_se_paga_el_envase_entero(self):
+        self.assertEqual(self._producto().compra_para(200, 'gramos'), (1, 4.60, True))
 
-    def test_en_la_misma_unidad_de_referencia(self):
-        self.assertEqual(self.producto.coste_de(2, 'kilogramos'), 13.80)
+    def test_se_compran_los_envases_que_hagan_falta(self):
+        self.assertEqual(self._producto().compra_para(1.3, 'kilogramos'), (3, 13.80, True))
 
-    def test_una_unidad_de_otra_magnitud_no_da_precio(self):
-        # No se puede pasar de litros a kilos sin saber la densidad.
-        self.assertIsNone(self.producto.coste_de(1, 'litros'))
+    def test_la_cantidad_justa_no_pide_uno_de_mas(self):
+        # 0,3 / 0,1 da 3,0000000000000004 en coma flotante.
+        self.assertEqual(self._producto(tamano=0.1).compra_para(300, 'gramos').paquetes, 3)
 
-    def test_las_medidas_de_cocina_no_dan_precio(self):
-        # Una cucharada pesa cosas distintas según el ingrediente: mejor decir
-        # que no se sabe que inventar un número.
-        for unidad in ['cucharada', 'pizca', 'taza']:
+    def test_si_no_se_puede_convertir_se_supone_que_basta_con_uno(self):
+        for cantidad, unidad in [(2, 'cucharada'), (3, 'unidades'), (0, 'al gusto')]:
             with self.subTest(unidad=unidad):
-                self.assertIsNone(self.producto.coste_de(2, unidad))
+                self.assertEqual(self._producto().compra_para(cantidad, unidad), (1, 4.60, False))
 
-    def test_sin_precio_de_referencia_no_hay_coste(self):
-        sin_precio = Producto.objects.create(
-            proveedor=Proveedor.MERCADONA, id_externo='2', nombre='Misterio',
-        )
-        self.assertIsNone(sin_precio.coste_de(200, 'gramos'))
+    def test_sin_precio_no_se_inventa_un_cero(self):
+        self.assertIsNone(self._producto(precio=None).compra_para(200, 'gramos'))
+
+    def test_las_unidades_de_un_pack_se_cuentan(self):
+        huevos = self._producto(unidad_referencia='dc', tamano=12, envase='Paquete')
+        self.assertEqual(huevos.compra_para(15, 'unidades').paquetes, 2)
+        yogures = self._producto(tamano=0.72, unidades_pack=6, envase='Pack-6')
+        self.assertEqual(yogures.compra_para(7, 'unidades').paquetes, 2)
+
+    def test_solo_la_fruta_y_la_verdura_se_cuentan_por_piezas(self):
+        def pieza(ruta):
+            tipo = TipoProducto.objects.create(
+                proveedor=Proveedor.MERCADONA, id_externo=ruta, nombre='X', ruta=ruta)
+            return self._producto(tamano=0.24, envase='Pieza', tipo=tipo)
+
+        self.assertEqual(pieza('Fruta y verdura > Fruta').compra_para(2, 'unidades').paquetes, 2)
+        # "4 unidades" de bacon son lonchas, no cuatro piezas de 270 g.
+        self.assertEqual(pieza('Charcutería y quesos > Bacón').compra_para(4, 'unidades').paquetes, 1)
+
+    def test_la_presentacion_se_lee_bien(self):
+        casos = [
+            (dict(envase='Paquete', tamano=1.0), 'Paquete de 1 kg'),
+            (dict(envase='Tarro', tamano=0.57), 'Tarro de 570 g'),
+            (dict(envase='Botella', tamano=1.5, unidad_referencia='l'), 'Botella de 1,5 l'),
+            (dict(envase='Paquete', tamano=12, unidad_referencia='dc'), 'Paquete de 12 unidades'),
+            (dict(envase='Pack-6', tamano=0.72, unidades_pack=6), 'Pack de 6, 720 g'),
+            (dict(envase='Bote', tamano=0.025, unidad_referencia='100 g'), 'Bote de 25 g'),
+            (dict(envase='Pieza', tamano=1.0, unidad_referencia='ud'), 'Pieza'),
+            (dict(envase='', tamano=1.55), '1,55 kg'),
+            (dict(envase='', tamano=None), 'Unidad'),
+        ]
+        for datos, esperado in casos:
+            with self.subTest(esperado=esperado):
+                self.assertEqual(self._producto(**datos).presentacion, esperado)
+
+
+class CatalogoTests(APITestCase):
+    """Qué productos se ofrecen para cada ingrediente."""
+
+    def setUp(self):
+        def tipo(id_externo, nombre, ruta):
+            return TipoProducto.objects.create(
+                proveedor=Proveedor.MERCADONA, id_externo=id_externo, nombre=nombre, ruta=ruta)
+
+        verdura = tipo('1', 'Tomate', 'Fruta y verdura > Verdura')
+        salsa = tipo('2', 'Kétchup', 'Aceite, especias y salsas > Mayonesa, ketchup y mostaza')
+        gazpacho = tipo('3', 'Gazpacho y salmorejo', 'Conservas, caldos y cremas > Gazpacho y cremas')
+        sal = tipo('4', 'Sal', 'Aceite, especias y salsas > Aceite, vinagre y sal')
+        aceite = tipo('5', 'Aceite de oliva', 'Aceite, especias y salsas > Aceite, vinagre y sal')
+        carne = tipo('6', 'Callos', 'Carne > Vacuno')
+        papel = tipo('7', 'Papel de cocina', 'Limpieza y hogar > Papel higiénico y celulosa')
+
+        for i, (nombre, de, precio, tamano, unidad) in enumerate([
+            ('Tomates', verdura, '4.20', 2, 'kg'),
+            ('Tomate pera', verdura, '2.24', 1, 'kg'),
+            ('Kétchup de tomate Hacendado', salsa, '1.00', 0.5, 'kg'),
+            ('Gazpacho con tomate y sal', gazpacho, '1.10', 1, 'l'),
+            ('Sal fina Hacendado', sal, '0.40', 1, 'kg'),
+            ('Aceite de oliva 0,4º Hacendado', aceite, '17.75', 5, 'l'),
+            ('Aceite de oliva 1º Hacendado', aceite, '3.80', 1, 'l'),
+            ('Callos preparados de ternera Rogusa', carne, '4.10', 0.5, 'kg'),
+            ('Papel de cocina Bosque Verde', papel, '2.00', 4, 'ud'),
+        ]):
+            Producto.objects.create(
+                proveedor=Proveedor.MERCADONA, id_externo=str(i), nombre=nombre, tipo=de,
+                precio=Decimal(precio), tamano=tamano, unidad_referencia=unidad)
+
+    def _nombre(self, *args):
+        producto = catalogo.sugerir(*args)
+        return producto.nombre if producto else None
+
+    def test_la_sal_es_sal_y_no_gazpacho(self):
+        # Antes se comparaban trozos de texto y "sal" encajaba en "salmorejo".
+        self.assertEqual(self._nombre('sal', 'DESPENSA'), 'Sal fina Hacendado')
+
+    def test_el_tomate_es_tomate_aunque_se_escriba_en_plural(self):
+        self.assertIn(self._nombre('TOMATES', 'VERDURA'), ['Tomates', 'Tomate pera'])
+
+    def test_se_propone_el_envase_que_sale_a_cuenta_para_lo_que_se_necesita(self):
+        self.assertEqual(self._nombre('aceite de oliva', 'DESPENSA', 50, 'mililitros'),
+                         'Aceite de oliva 1º Hacendado')
+        self.assertEqual(self._nombre('aceite de oliva', 'DESPENSA', 5, 'litros'),
+                         'Aceite de oliva 0,4º Hacendado')
+
+    def test_si_nada_se_parece_lo_bastante_no_se_propone_nada(self):
+        self.assertIsNone(self._nombre('ternera', 'CARNE'))
+        self.assertIsNone(self._nombre('unicornio', 'OTROS'))
+
+    def test_a_falta_del_producto_exacto_se_ofrecen_los_parecidos_para_elegir(self):
+        self.assertIsNone(self._nombre('tomate kumato', 'VERDURA'))
+        nombres = [p.nombre for p, _ in catalogo.candidatos('tomate kumato', 'VERDURA')]
+        self.assertIn('Tomate pera', nombres)
+
+    def test_lo_que_no_se_come_solo_se_propone_si_se_pide(self):
+        self.assertEqual(self._nombre('papel de cocina', 'OTROS'), 'Papel de cocina Bosque Verde')
+
+    def test_la_busqueda_ignora_acentos_y_admite_palabras_a_medias(self):
+        nombres = [p.nombre for p in catalogo.buscar('ketch tom')]
+        self.assertEqual(nombres, ['Kétchup de tomate Hacendado'])
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)

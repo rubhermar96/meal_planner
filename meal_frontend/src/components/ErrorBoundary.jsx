@@ -1,5 +1,4 @@
 import { Component } from 'react';
-import { ExclamationTriangleIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 
 /**
  * Red de seguridad para los errores de renderizado.
@@ -25,24 +24,14 @@ export class ErrorBoundary extends Component {
         if (!this.state.error) return this.props.children;
 
         return (
-            <div className="min-h-screen flex items-center justify-center p-6 bg-[color:hsl(var(--background))] font-sans">
-                <div className="card p-8 max-w-md text-center space-y-4">
-                    <ExclamationTriangleIcon className="w-12 h-12 mx-auto text-[color:hsl(var(--primary))]" />
-                    <h1 className="text-2xl font-bold text-[color:hsl(var(--foreground))]">
-                        Algo se ha roto
-                    </h1>
-                    <p className="text-[color:hsl(var(--muted-foreground))]">
-                        No hemos podido mostrar esta pantalla. Tus datos están a salvo:
-                        prueba a recargar la página.
-                    </p>
-                    <button
-                        type="button"
-                        onClick={() => window.location.reload()}
-                        className="btn-primary cursor-pointer"
-                    >
-                        <ArrowPathIcon className="w-5 h-5 mr-2" /> Recargar
-                    </button>
-                </div>
+            <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5">
+                <h1 className="titulo">Algo ha fallado</h1>
+                <p className="mt-2 text-apagado">
+                    No hemos podido mostrar esta pantalla. Tus datos están a salvo: prueba a recargar.
+                </p>
+                <button type="button" onClick={() => window.location.reload()} className="boton-primario mt-6">
+                    Recargar
+                </button>
             </div>
         );
     }
