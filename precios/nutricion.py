@@ -80,13 +80,11 @@ def en_la_tabla(nombre):
 
 def _de_que(linea, producto, exactos):
     """(valores por 100 g, si son los del producto) de un ingrediente, o (None, False)."""
-    if producto is not None:
-        if exactos.get(producto.id):
-            return exactos[producto.id], True
-        alimento = en_la_tabla(producto.nombre)
-        if alimento:
-            return alimento.valores, False
-    alimento = en_la_tabla(linea.ingredient.name)
+    alimento = (producto and en_la_tabla(producto.nombre)) or en_la_tabla(linea.ingredient.name)
+    exacto = producto and exactos.get(producto.id)
+    if exacto:
+        # La fibra es voluntaria en las etiquetas: si no viene, no es que no tenga.
+        return {v: n if n is not None or alimento is None else alimento.valores[v] for v, n in exacto.items()}, True
     return (alimento.valores, False) if alimento else (None, False)
 
 

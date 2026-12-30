@@ -667,6 +667,13 @@ class NutricionTests(CasaConPaella):
         self.assertEqual((datos['lineas'][1]['nutricion']['exacto'], datos['por_buscar']), (False, False))
         self.assertEqual(self._buscar(self.ETIQUETA), (0, 0))
 
+    def test_lo_que_no_trae_la_etiqueta_sale_de_la_tabla(self):
+        self._buscar(self.ETIQUETA)         # Sin fibra ni azúcares
+        valores = self._desglose()['lineas'][0]['nutricion']['valores']
+        tabla = nutricion.en_la_tabla('Arroz redondo').valores
+        self.assertAlmostEqual(valores['fibra'], 4 * tabla['fibra'])
+        self.assertAlmostEqual(valores['grasas'], 4 * 0.7)
+
     def test_si_el_otro_servicio_no_responde_se_deja_para_luego(self):
         def caido(_):
             raise ErrorDeProveedor('no responde')
