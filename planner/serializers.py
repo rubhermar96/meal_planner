@@ -213,6 +213,10 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
             raise serializers.ValidationError(
                 "La fecha final no puede ser anterior a la inicial."
             )
+        if start_date and end_date and (
+            (end_date - start_date).days > 62 or not 2000 <= start_date.year <= 2100
+        ):
+            raise serializers.ValidationError("Una lista puede abarcar dos meses como mucho.")
         return data
 
     def create(self, validated_data):

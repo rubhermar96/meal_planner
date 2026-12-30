@@ -5,7 +5,11 @@ from django.utils.encoding import DjangoUnicodeDecodeError, force_str
 from django.utils.http import urlsafe_base64_decode
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.validators import UniqueValidator
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.utils import get_md5_hash_password
 from .models import PlanningGroup, GroupInvitation
 
 def correo_sin_usar():
@@ -96,6 +100,36 @@ class GroupInvitationSerializer(serializers.ModelSerializer):
         fields = ['id', 'group', 'group_name', 'invited_user', 'invited_user_name',
                   'invited_by', 'invited_by_name', 'status', 'created_at']
         read_only_fields = fields
+
+class RenovarSesionSerializer(TokenRefreshSerializer):
+    """
+    La librería comprueba al usar un token que la contraseña no haya cambiado
+    desde que se creó, pero no al renovarlo.
+    """
+    def validate(self, attrs):
+        token = self.token_class(attrs['refresh'])
+        user = User.objects.filter(pk=token.payload.get(api_settings.USER_ID_CLAIM)).first()
+        vigente = user is not None and token.payload.get(
+            api_settings.REVOKE_TOKEN_CLAIM) == get_md5_hash_password(user.password)
+        if not vigente:
+            raise AuthenticationFailed("La sesión ha caducado. Vuelve a entrar.")
+        return super().validate(attrs)
+
+
+class CambiarContrasenyaSerializer(serializers.Serializer):
+    """Pide la actual: con el móvil desbloqueado no basta para quedarse la cuenta."""
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_current_password(self, value):
+        if not self.context['request'].user.check_password(value):
+            raise serializers.ValidationError("La contraseña actual no es correcta.")
+        return value
+
+    def validate_new_password(self, value):
+        validate_password(value, self.context['request'].user)
+        return value
+
 
 class PasswordResetRequestSerializer(serializers.Serializer):
     """Solicitud de restablecimiento: se pide el email de la cuenta."""

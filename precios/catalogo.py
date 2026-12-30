@@ -65,7 +65,9 @@ def _entradas(proveedor=Proveedor.MERCADONA):
     Trocear 3.500 nombres en cada petición costaría más que el resto de la
     respuesta junta.
     """
-    datos = Producto.objects.filter(proveedor=proveedor, precio__isnull=False)
+    datos = Producto.objects.filter(
+        proveedor=proveedor, precio__isnull=False, retirado=False
+    )
     version = tuple(datos.aggregate(n=Count('id'), m=Max('actualizado_en')).values())
 
     with _cerrojo:

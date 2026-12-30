@@ -9,6 +9,7 @@ Ver .env.example para la lista completa.
 from datetime import timedelta
 from pathlib import Path
 import os
+import sys
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -175,7 +176,15 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# Con el nombre de cada fichero según su contenido, el navegador puede guardarlo
+# para siempre. En desarrollo no: habría que ejecutar collectstatic a cada cambio.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage' if DEBUG
+        else 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 # Media files (Images)
 MEDIA_URL = '/media/'
@@ -254,8 +263,19 @@ REST_FRAMEWORK = {
     },
 }
 
-# Configuración básica de JWT
+# --- Sesiones ---
+# El token de acceso dura poco y la interfaz lo renueva sola con el otro. Cada
+# renovación alarga la sesión: solo caduca si pasan dos meses sin entrar.
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(days=1), # El token dura 1 día (cómodo para desarrollo)
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=60),
+    'ROTATE_REFRESH_TOKENS': True,
+    # Cambiar la contraseña cierra las sesiones que hubiera en otros sitios.
+    'CHECK_REVOKE_TOKEN': True,
 }
+
+
+# Las contraseñas se cifran lento a propósito, y las pruebas crean cientos de
+# usuarios: así tardan segundos en vez de minutos.
+if len(sys.argv) > 1 and sys.argv[1] == 'test':
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']

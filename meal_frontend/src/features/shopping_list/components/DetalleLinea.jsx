@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api, { listaDe } from '../../../api/axios';
 import { Hoja } from '../../../components/Hoja';
 import { useToast } from '../../../hooks/useToast';
+import { CATEGORIAS } from '../../../utils/categorias';
 import { mensajeDeError } from '../../../utils/errores';
 import { euros, necesita } from '../resumen';
 
@@ -110,6 +111,13 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
                     Recordar lo que elija para las próximas listas
                 </label>
             )}
+
+            <label className="mt-4 flex items-center gap-3 border-t pt-4 text-[15px]">
+                <span className="shrink-0">Pasillo</span>
+                <select value={item.category} onChange={e => compra.cambiarPasillo(item, e.target.value)} className="campo">
+                    {CATEGORIAS.map(c => <option key={c.value} value={c.value} className="bg-panel">{c.label}</option>)}
+                </select>
+            </label>
         </Hoja>
     );
 };

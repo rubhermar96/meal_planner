@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import generics
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Q
 from rest_framework.permissions import AllowAny
 from django.conf import settings
@@ -10,10 +11,14 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from meal_backend.parametros import entero
 from .serializers import (
     RegisterSerializer,
     UserSerializer,
+    CambiarContrasenyaSerializer,
+    RenovarSesionSerializer,
     PlanningGroupSerializer,
     GroupInvitationSerializer,
     PasswordResetRequestSerializer,
@@ -24,6 +29,10 @@ from .models import PlanningGroup, GroupInvitation
 class TokenObtenerView(TokenObtainPairView):
     """Login con su propio límite de intentos (ver DEFAULT_THROTTLE_RATES)."""
     throttle_scope = 'login'
+
+
+class TokenRenovarView(TokenRefreshView):
+    serializer_class = RenovarSesionSerializer
 
 
 class RegisterView(generics.CreateAPIView):
@@ -41,6 +50,7 @@ class UserViewSet(viewsets.GenericViewSet):
     """
     serializer_class = UserSerializer
     permission_classes = [permissions.IsAuthenticated]
+    throttle_scope = None      # Lo ponen las acciones que piden la contraseña
 
     def get_queryset(self):
         return User.objects.filter(pk=self.request.user.pk)
@@ -59,6 +69,37 @@ class UserViewSet(viewsets.GenericViewSet):
                 serializer.save()
                 return Response(serializer.data)
             return Response(serializer.errors, status=400)
+
+    @action(detail=False, methods=['post'], throttle_scope='login')
+    def change_password(self, request):
+        """
+        Cambia la contraseña. Las demás sesiones se cierran, así que se devuelven
+        tokens nuevos para no echar a quien la está cambiando.
+        """
+        datos = CambiarContrasenyaSerializer(data=request.data, context=self.get_serializer_context())
+        datos.is_valid(raise_exception=True)
+        request.user.set_password(datos.validated_data['new_password'])
+        request.user.save(update_fields=['password'])
+        token = RefreshToken.for_user(request.user)
+        return Response({'access': str(token.access_token), 'refresh': str(token)})
+
+    @action(detail=False, methods=['post'], throttle_scope='login')
+    def delete_account(self, request):
+        """
+        Borra la cuenta y sus recetas. Las casas compartidas siguen para los
+        demás; las que se quedarían vacías se borran.
+        """
+        if not request.user.check_password(str(request.data.get('password') or '')):
+            return Response({"password": ["La contraseña no es correcta."]}, status=400)
+
+        with transaction.atomic():
+            grupos = list(request.user.planning_groups.all())
+            request.user.delete()
+            for grupo in grupos:
+                if not grupo.members.exists():
+                    grupo.delete()
+        return Response(status=204)
+
 
 class PlanningGroupViewSet(viewsets.ModelViewSet):
     serializer_class = PlanningGroupSerializer
@@ -86,7 +127,7 @@ class PlanningGroupViewSet(viewsets.ModelViewSet):
         lo que pasaba.
         """
         group = self.get_object()
-        username_or_email = (request.data.get('username') or '').strip()
+        username_or_email = str(request.data.get('username') or '').strip()
 
         if not username_or_email:
             return Response({"error": "Debes indicar un usuario"}, status=400)
@@ -136,7 +177,7 @@ class PlanningGroupViewSet(viewsets.ModelViewSet):
     def remove_member(self, request, pk=None):
         """Quitar a otro miembro del grupo."""
         group = self.get_object()
-        user_id = request.data.get('user_id')
+        user_id = entero(request.data, 'user_id', obligatorio=True)
 
         member = group.members.filter(pk=user_id).first()
         if member is None:

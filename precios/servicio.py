@@ -11,6 +11,7 @@ import logging
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from recipes.models import Ingredient
 from recipes.texto import clave
@@ -52,6 +53,7 @@ def guardar_producto(datos, tipo=None):
             'unidad_referencia': datos.get('unidad_referencia') or '',
             'precio_anterior': datos.get('precio_anterior'),
             'precio_bajado': bool(datos.get('precio_bajado')),
+            'retirado': False,
         },
     )
 
@@ -65,7 +67,8 @@ def sincronizar_catalogo(proveedor=Proveedor.MERCADONA, registrar=logger.info):
     """
     cliente = obtener_proveedor(proveedor)
 
-    creados = actualizados = 0
+    creados = actualizados = fallidas = 0
+    vistos = set()
     categorias = cliente.categorias()
     registrar(f"{len(categorias)} categorías que recorrer")
 
@@ -78,6 +81,7 @@ def sincronizar_catalogo(proveedor=Proveedor.MERCADONA, registrar=logger.info):
             except ErrorDeProveedor as e:
                 # Una categoría que falla no debe tirar la actualización entera.
                 registrar(f"  aviso: {subcategoria.get('name')}: {e}")
+                fallidas += 1
                 continue
 
             ruta = f"{categoria.get('name')} > {subcategoria.get('name')}"
@@ -88,7 +92,8 @@ def sincronizar_catalogo(proveedor=Proveedor.MERCADONA, registrar=logger.info):
                     tipo = guardar_tipo(datos.pop('tipo'), proveedor, ruta=ruta)
                     tipos_vistos.add(tipo.id)
 
-                _, creado = guardar_producto(datos, tipo=tipo)
+                producto, creado = guardar_producto(datos, tipo=tipo)
+                vistos.add(producto.id)
                 if creado:
                     creados += 1
                 else:
@@ -96,7 +101,21 @@ def sincronizar_catalogo(proveedor=Proveedor.MERCADONA, registrar=logger.info):
 
             registrar(f"  {subcategoria.get('name')}: {len(productos)} productos")
 
+    # Solo si se ha visto entero: si no, se retiraría lo de las secciones que han
+    # fallado.
+    retirados = 0
+    if vistos and not fallidas:
+        antiguos = [
+            i for i in Producto.objects.filter(proveedor=proveedor, retirado=False).values_list('id', flat=True)
+            if i not in vistos
+        ]
+        for desde in range(0, len(antiguos), 500):
+            retirados += Producto.objects.filter(pk__in=antiguos[desde:desde + 500]).update(
+                retirado=True, actualizado_en=timezone.now())
+
     return {
+        'retirados': retirados,
+        'fallidas': fallidas,
         'creados': creados,
         'actualizados': actualizados,
         'tipos': len(tipos_vistos),
@@ -160,7 +179,7 @@ def productos_habituales(grupo, proveedor=Proveedor.MERCADONA):
     """
     equivalencias = (
         EquivalenciaIngrediente.objects
-        .filter(producto__proveedor=proveedor, ingrediente__in=_ingredientes_del_grupo(grupo))
+        .filter(producto__proveedor=proveedor, producto__retirado=False, ingrediente__in=_ingredientes_del_grupo(grupo))
         .select_related('producto__tipo', 'ingrediente')
         .order_by('creada_en')
     )

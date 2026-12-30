@@ -10,6 +10,7 @@ import os
 import secrets
 import subprocess
 import sys
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -19,6 +20,8 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from planner.models import DailyPlan
+from recipes.models import Meal
 from .models import PlanningGroup, GroupInvitation
 
 
@@ -315,6 +318,95 @@ class BorrarGrupoTests(APITestCase):
         # Cambiarle el nombre sí se puede
         self.assertEqual(self.client.patch(f'/api/groups/{grupo.id}/', {'name': 'Piso'}, format='json').status_code,
                          status.HTTP_200_OK)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class SesionTests(APITestCase):
+    def setUp(self):
+        cache.clear()      # El límite de intentos se guarda aquí
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.tokens = self._entrar('ClaveSegura123').json()
+
+    def _entrar(self, password):
+        return self.client.post('/api/token/', {'username': 'yo', 'password': password}, format='json')
+
+    def _con(self, access):
+        return self.client.get('/api/users/me/', HTTP_AUTHORIZATION=f'Bearer {access}').status_code
+
+    def _renovar(self, refresh):
+        return self.client.post('/api/token/refresh/', {'refresh': refresh}, format='json')
+
+    def test_la_sesion_se_renueva_y_se_alarga(self):
+        nuevos = self._renovar(self.tokens['refresh']).json()
+        self.assertEqual(self._con(nuevos['access']), 200)
+        # Viene otro de renovar: mientras se use, la sesión no caduca.
+        self.assertEqual(self._renovar(nuevos['refresh']).status_code, 200)
+
+    def test_un_token_inventado_o_de_una_cuenta_borrada_no_se_renueva(self):
+        self.assertEqual(self._renovar('x.y.z').status_code, 401)
+        self.yo.delete()
+        self.assertEqual(self._renovar(self.tokens['refresh']).status_code, 401)
+
+    def _cambiar(self, actual, nueva):
+        return self.client.post('/api/users/change_password/', {
+            'current_password': actual, 'new_password': nueva,
+        }, format='json', HTTP_AUTHORIZATION=f"Bearer {self.tokens['access']}")
+
+    def test_cambiar_la_contrasenya_cierra_las_demas_sesiones_pero_no_esta(self):
+        respuesta = self._cambiar('ClaveSegura123', 'OtraDistinta456')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(self._con(respuesta.json()['access']), 200)
+        self.assertEqual(self._con(self.tokens['access']), 401)
+        self.assertEqual(self._renovar(self.tokens['refresh']).status_code, 401)
+        self.assertEqual(self._entrar('OtraDistinta456').status_code, 200)
+
+    def test_hace_falta_la_actual_y_que_la_nueva_no_sea_debil(self):
+        for actual, nueva, campo in [('mal', 'OtraDistinta456', 'current_password'), ('ClaveSegura123', '1234', 'new_password')]:
+            with self.subTest(campo=campo):
+                respuesta = self._cambiar(actual, nueva)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn(campo, respuesta.json())
+        self.assertEqual(self._entrar('ClaveSegura123').status_code, 200)
+
+    @patch.dict('rest_framework.throttling.ScopedRateThrottle.THROTTLE_RATES', {'login': '3/min'})
+    def test_no_se_puede_ir_probando_la_contrasenya(self):
+        cache.clear()
+        codigos = [self._cambiar(f'intento{i}', 'OtraDistinta456').status_code for i in range(5)]
+        self.assertEqual(codigos, [400, 400, 400, 429, 429])
+        # Mirar la cuenta no cuenta como intento
+        self.assertEqual(self._con(self.tokens['access']), 200)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class BorrarCuentaTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.otra = User.objects.create_user('otra', 'otra@correo.com', 'ClaveSegura123')
+        self.compartida = PlanningGroup.objects.create(name='Compartida')
+        self.compartida.members.add(self.yo, self.otra)
+        self.mia = PlanningGroup.objects.create(name='Solo mía')
+        self.mia.members.add(self.yo)
+        self.client.force_authenticate(self.yo)
+
+    def _borrar(self, password):
+        return self.client.post('/api/users/delete_account/', {'password': password}, format='json')
+
+    def test_sin_la_contrasenya_no_se_borra_nada(self):
+        for password in ('mal', '', None):
+            with self.subTest(password=password):
+                self.assertEqual(self._borrar(password).status_code, 400)
+        self.assertTrue(User.objects.filter(username='yo').exists())
+
+    def test_se_borra_lo_mio_y_los_demas_conservan_el_menu(self):
+        receta = Meal.objects.create(name='Mi paella', user=self.yo)
+        plan = DailyPlan.objects.create(group=self.compartida, date='2026-01-05', meal=receta)
+        self.assertEqual(self._borrar('ClaveSegura123').status_code, 204)
+
+        self.assertFalse(User.objects.filter(username='yo').exists())
+        self.assertEqual(list(PlanningGroup.objects.all()), [self.compartida])
+        plan.refresh_from_db()
+        self.assertEqual((plan.meal, plan.custom_name), (None, 'Mi paella'))
 
 
 class ClaveDelServidorTests(SimpleTestCase):

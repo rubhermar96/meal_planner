@@ -18,17 +18,22 @@ const olvidarSesion = () => {
     }
 };
 
-/** Sesión guardada en el navegador, si el token sigue siendo válido. */
-const leerSesionGuardada = () => {
-    const token = localStorage.getItem('access_token');
-    if (!token) return null;
+const sirve = (token) => {
     try {
-        if (jwtDecode(token).exp < Date.now() / 1000) return null;   // Caducado
+        return Boolean(token) && jwtDecode(token).exp > Date.now() / 1000;
     } catch {
-        return null;                                                 // Ilegible
+        return false;   // Ilegible
     }
-    return leerJSON('user_data');
 };
+
+/**
+ * Sesión guardada en el navegador. Basta con que valga uno de los dos tokens: si
+ * ha caducado el de acceso, se renueva con el otro en la primera petición.
+ */
+const leerSesionGuardada = () =>
+    sirve(localStorage.getItem('access_token')) || sirve(localStorage.getItem('refresh_token'))
+        ? leerJSON('user_data')
+        : null;
 
 const claveDeLaCasa = (username) => `preference_active_group_${username}`;
 

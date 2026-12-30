@@ -1337,3 +1337,46 @@ class TicketTests(BaseDatosDePrueba):
         self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('PDF', respuesta.json()['error'])
         self.assertIn('Falta', self.client.post('/api/pantry/ticket/', {'group': self.mi_grupo.id}).json()['error'])
+
+
+class DatosAbsurdosTests(BaseDatosDePrueba):
+    """Lo que está mal escrito da un 400 que lo explica, no un error interno."""
+
+    def test_en_las_consultas(self):
+        for ruta in ('plans/?group=x', 'plans/?start_date=ayer&end_date=hoy', 'shopping-lists/?group=x',
+                     'shopping-lists/?start_date=x', 'pantry/?group=x', 'precios/buscar/?tipo=x',
+                     f'plans/?group={10 ** 30}'):
+            with self.subTest(ruta=ruta):
+                self.assertEqual(self.client.get(f'/api/{ruta}').status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_en_las_acciones(self):
+        g = self.mi_grupo.id
+        for ruta, datos in [
+            (f'groups/{g}/remove_member/', {'user_id': 'x'}),
+            ('plans/copy_week/', {'group': g, 'source_start': 5, 'target_start': None}),
+            ('plans/fill_week/', {'group': g, 'start_date': '9999-12-31'}),
+            ('plans/undo/', {'ids': [10 ** 30]}),
+            ('shopping-lists/generate/', {'group': g, 'start_date': '0001-01-01', 'end_date': '9999-12-31'}),
+        ]:
+            with self.subTest(ruta=ruta):
+                self.assertEqual(self.client.post(f'/api/{ruta}', datos, format='json').status_code,
+                                 status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(ShoppingList.objects.exists())
+        self.assertEqual(self.client.post(f'/api/groups/{g}/invite/', {'username': ['a']}, format='json').status_code,
+                         status.HTTP_404_NOT_FOUND)
+
+
+class PasilloTests(BaseDatosDePrueba):
+    def test_corregir_el_pasillo_vale_para_las_proximas_listas(self):
+        for dia in ('2026-01-02', '2026-01-09'):
+            DailyPlan.objects.create(group=self.mi_grupo, date=dia, meal=self.mi_receta, target_servings=2)
+
+        def lista(desde, hasta):
+            return self.client.post('/api/shopping-lists/generate/', {
+                'start_date': desde, 'end_date': hasta, 'group': self.mi_grupo.id}, format='json').json()['items'][0]
+
+        item = lista('2026-01-01', '2026-01-07')
+        self.assertNotEqual(item['category'], 'CONGELADOS')
+        self.client.patch(f"/api/shopping-list-items/{item['id']}/", {'category': 'CONGELADOS'}, format='json')
+        self.assertEqual(lista('2026-01-01', '2026-01-07')['category'], 'CONGELADOS')
+        self.assertEqual(lista('2026-01-08', '2026-01-14')['category'], 'CONGELADOS')

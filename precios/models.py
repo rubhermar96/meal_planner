@@ -109,6 +109,9 @@ class Producto(models.Model):
     precio_anterior = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     precio_bajado = models.BooleanField(default=False)
 
+    # Ya no está en la tienda. No se borra: puede estar elegido en alguna lista.
+    retirado = models.BooleanField(default=False)
+
     actualizado_en = models.DateTimeField(auto_now=True)
 
     class Meta:

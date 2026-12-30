@@ -7,6 +7,7 @@ import { useTema } from '../../../hooks/useTema';
 import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { BorrarCuenta } from '../components/BorrarCuenta';
 import { Invitaciones } from '../components/Invitaciones';
 import { MiCasa } from '../components/MiCasa';
 import { MiCuenta } from '../components/MiCuenta';
@@ -24,7 +25,7 @@ export const HomePage = () => {
     const { activeGroup: casa, recargarGrupos } = useAuth();
     const { tema, cambiar } = useTema();
     const toast = useToast();
-    // Persona a la que se va a quitar, 'salir' o nada
+    // Persona a la que se va a quitar, 'salir', 'cuenta' o nada
     const [confirmar, setConfirmar] = useState(null);
     const cerrar = () => setConfirmar(null);
 
@@ -40,7 +41,7 @@ export const HomePage = () => {
     };
 
     const soloYo = (casa?.members_detail ?? []).length <= 1;
-    const pregunta = confirmar && (confirmar === 'salir' ? {
+    const pregunta = confirmar && confirmar !== 'cuenta' && (confirmar === 'salir' ? {
         titulo: `¿Salir de ${casa.name}?`,
         texto: soloYo
             ? 'Eres la única persona, así que se borrarán también su menú y sus listas. No se puede deshacer.'
@@ -59,7 +60,7 @@ export const HomePage = () => {
             titulo="Casa"
             ancho="lg:max-w-[480px]"
             casa={false}
-            hoja={pregunta && (
+            hoja={confirmar === 'cuenta' ? <BorrarCuenta onCerrar={cerrar} /> : pregunta && (
                 <Hoja titulo={pregunta.titulo} onCerrar={cerrar}>
                     <p>{pregunta.texto}</p>
                     <div className="mt-5 flex gap-2 *:flex-1">
@@ -78,7 +79,7 @@ export const HomePage = () => {
                 <Seccion titulo="Aspecto">
                     <Segmentos etiqueta="Aspecto" opciones={TEMAS} valor={tema} onCambiar={cambiar} />
                 </Seccion>
-                <MiCuenta />
+                <MiCuenta onBorrar={() => setConfirmar('cuenta')} />
             </div>
         </Pagina>
     );

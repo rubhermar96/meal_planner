@@ -7,9 +7,11 @@ ajeno esté disponible y no haya cambiado el formato. Se simula la respuesta.
 """
 
 from decimal import Decimal
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -231,6 +233,44 @@ class SincronizacionTests(APITestCase):
 
         resumen = sincronizar_catalogo(registrar=lambda *_: None)
         self.assertEqual(resumen['creados'], 1)
+
+
+class ProductosRetiradosTests(APITestCase):
+    """Lo que ya no se vende deja de proponerse, pero no se borra."""
+
+    def _producto(self, id_externo, nombre):
+        return {'proveedor': Proveedor.MERCADONA, 'id_externo': id_externo, 'nombre': nombre,
+                'precio': 1.0, 'tamano': 1.0, 'unidad_referencia': 'kg'}
+
+    def _sincronizar(self, *secciones):
+        categorias = [{'id': 1, 'name': 'Arroz', 'categories': [
+            {'id': i, 'name': f'S{i}'} for i in range(len(secciones))]}]
+
+        def productos(_, id_categoria):
+            if secciones[id_categoria] is None:
+                raise ErrorDeProveedor('no responde')
+            return [dict(p) for p in secciones[id_categoria]]
+
+        with patch.object(ProveedorMercadona, 'categorias', return_value=categorias), \
+             patch.object(ProveedorMercadona, 'productos_de_categoria', autospec=True, side_effect=productos):
+            return sincronizar_catalogo(registrar=lambda *_: None)
+
+    def test_se_retira_lo_que_desaparece_y_vuelve_si_vuelve(self):
+        redondo, bomba = self._producto('1', 'Arroz redondo'), self._producto('2', 'Arroz bomba')
+        self._sincronizar([redondo, bomba])
+        self.assertEqual(self._sincronizar([redondo])['retirados'], 1)
+        self.assertEqual([p.nombre for p, _ in catalogo.candidatos('arroz')], ['Arroz redondo'])
+        self.assertEqual(Producto.objects.count(), 2)
+        self._sincronizar([redondo, bomba])
+        self.assertEqual(len(catalogo.candidatos('arroz')), 2)
+
+    def test_si_falla_una_seccion_no_se_retira_nada_y_la_orden_avisa(self):
+        self._sincronizar([self._producto('1', 'Arroz')], [self._producto('2', 'Pan')])
+        resumen = self._sincronizar([self._producto('1', 'Arroz')], None)
+        self.assertEqual((resumen['retirados'], resumen['fallidas']), (0, 1))
+        with patch('precios.management.commands.actualizar_precios.sincronizar_catalogo', return_value=resumen), \
+             self.assertRaises(CommandError):
+            call_command('actualizar_precios', stdout=StringIO())
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)

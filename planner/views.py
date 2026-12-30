@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 
@@ -8,6 +8,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from meal_backend.parametros import entero, fecha
 from precios.catalogo import buscar as buscar_en_catalogo, candidatos
 from precios.models import Producto
 from precios.servicio import recordar_producto
@@ -27,20 +28,9 @@ from .serializers import (
 )
 
 
-def _fecha(datos, campo):
-    """La fecha de ese campo, o un 400 que diga cuál falta o está mal."""
-    try:
-        return date.fromisoformat(datos[campo])
-    except (KeyError, TypeError, ValueError):
-        raise ValidationError({"error": f"Indica {campo} con formato AAAA-MM-DD."})
-
-
 def _grupo_de(request, datos):
     """El grupo indicado, si quien pregunta es miembro; si no, un 400."""
-    try:
-        grupo = PlanningGroup.objects.filter(pk=datos.get('group'), members=request.user).first()
-    except (TypeError, ValueError):
-        grupo = None
+    grupo = PlanningGroup.objects.filter(pk=entero(datos, 'group'), members=request.user).first()
     if grupo is None:
         raise ValidationError({"group": ["Selecciona un grupo al que pertenezcas."]})
     return grupo
@@ -62,14 +52,15 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         queryset = queryset.filter(group__members=self.request.user)
 
         # Filtro específico si el frontend manda ?group=5
-        group_id = self.request.query_params.get('group')
-        if group_id:
-            queryset = queryset.filter(group_id=group_id)
+        parametros = self.request.query_params
+        grupo = entero(parametros, 'group')
+        if grupo is not None:
+            queryset = queryset.filter(group_id=grupo)
 
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
-        if start_date and end_date:
-            queryset = queryset.filter(date__range=[start_date, end_date])
+        desde = fecha(parametros, 'start_date', obligatorio=False)
+        hasta = fecha(parametros, 'end_date', obligatorio=False)
+        if desde and hasta:
+            queryset = queryset.filter(date__range=[desde, hasta])
         return queryset
 
     def _grupo(self, datos):
@@ -120,7 +111,7 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
     def fill_week(self, request):
         """Completa las comidas y cenas que faltan en una semana."""
         grupo = self._grupo(request.data)
-        return self._creados(semana.completar(grupo, _fecha(request.data, 'start_date')))
+        return self._creados(semana.completar(grupo, fecha(request.data, 'start_date')))
 
     @action(detail=True, methods=['post'])
     def repeat(self, request, pk=None):
@@ -135,7 +126,7 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         if franja not in dict(DailyPlan.SLOT_CHOICES):
             raise ValidationError({"meal_slot": ["Esa comida no existe."]})
 
-        desplazados = semana.mover(plan, _fecha(request.data, 'date'), franja)
+        desplazados = semana.mover(plan, fecha(request.data, 'date'), franja)
         return Response({
             "plan": self.get_serializer(plan).data,
             "intercambiado_con": [d.meal.name if d.meal else d.custom_name for d in desplazados],
@@ -145,8 +136,9 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
     def undo(self, request):
         """Quita de una vez los platos que añadió una acción en bloque."""
         ids = request.data.get('ids')
-        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+        if not isinstance(ids, list) or len(ids) > 100:
             raise ValidationError({"ids": ["Tiene que ser una lista de identificadores."]})
+        ids = [entero({'ids': i}, 'ids', obligatorio=True) for i in ids]
         planes = list(self.get_queryset().filter(pk__in=ids))
         for plan in planes:
             self.perform_destroy(plan)
@@ -161,8 +153,8 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         de uso de la aplicación: en la práctica se repiten muchos platos.
         """
         grupo = self._grupo(request.data)
-        origen = _fecha(request.data, 'source_start')
-        destino = _fecha(request.data, 'target_start')
+        origen = fecha(request.data, 'source_start')
+        destino = fecha(request.data, 'target_start')
 
         if origen == destino:
             return Response({"error": "El origen y el destino son la misma semana."}, status=400)
@@ -182,12 +174,12 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
 
         nuevos = []
         for plan in originales:
-            fecha = plan.date + desplazamiento
-            if (fecha, plan.meal_slot, plan.meal_id, plan.custom_name) in existentes:
+            dia = plan.date + desplazamiento
+            if (dia, plan.meal_slot, plan.meal_id, plan.custom_name) in existentes:
                 continue
             nuevos.append(DailyPlan(
                 group=grupo,
-                date=fecha,
+                date=dia,
                 meal=plan.meal,
                 meal_slot=plan.meal_slot,
                 target_servings=plan.target_servings,
@@ -208,12 +200,12 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         """Copia una comida a otro día (y opcionalmente a otra franja)."""
         original = self.get_object()
 
-        fecha = _fecha(request.data, 'date')
+        dia = fecha(request.data, 'date')
         franja = request.data.get('meal_slot', original.meal_slot)
 
         copia = DailyPlan.objects.create(
             group=original.group,
-            date=fecha,
+            date=dia,
             meal=original.meal,
             meal_slot=franja,
             target_servings=original.target_servings,
@@ -241,12 +233,12 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
         # Filtros para que el frontend pueda recuperar la lista ya generada de
         # un rango en vez de crear una nueva cada vez que se abre la página.
         parametros = self.request.query_params
-        if parametros.get('group'):
-            queryset = queryset.filter(group_id=parametros['group'])
-        if parametros.get('start_date'):
-            queryset = queryset.filter(start_date=parametros['start_date'])
-        if parametros.get('end_date'):
-            queryset = queryset.filter(end_date=parametros['end_date'])
+        filtros = {
+            'group_id': entero(parametros, 'group'),
+            'start_date': fecha(parametros, 'start_date', obligatorio=False),
+            'end_date': fecha(parametros, 'end_date', obligatorio=False),
+        }
+        queryset = queryset.filter(**{k: v for k, v in filtros.items() if v is not None})
 
         return queryset.order_by('-created_at')
 
@@ -315,7 +307,10 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
         revés cuando se deshace.
         """
         antes = (serializer.instance.is_purchased, serializer.instance.at_home)
+        pasillo = serializer.instance.category
         item = serializer.save()
+        if item.category != pasillo:
+            compra.cambiar_de_pasillo(item)
         if item.is_purchased and not antes[0]:
             compra.comprar(item)
         elif antes[0] and not item.is_purchased:
@@ -360,10 +355,7 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
         habitual del grupo; sin él, solo cambia esta lista.
         """
         item = self.get_object()
-        try:
-            producto = Producto.objects.filter(pk=request.data.get('producto')).first()
-        except (TypeError, ValueError):
-            producto = None
+        producto = Producto.objects.filter(pk=entero(request.data, 'producto')).first()
         if producto is None:
             raise ValidationError({"producto": ["Ese producto ya no está en el catálogo."]})
 
@@ -382,9 +374,8 @@ class PantryViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset().filter(group__members=self.request.user)
-        if self.request.query_params.get('group'):
-            queryset = queryset.filter(group_id=self.request.query_params['group'])
-        return queryset
+        grupo = entero(self.request.query_params, 'group')
+        return queryset if grupo is None else queryset.filter(group_id=grupo)
 
     def list(self, request, *args, **kwargs):
         almacen.poner_al_dia(_grupo_de(request, request.query_params))

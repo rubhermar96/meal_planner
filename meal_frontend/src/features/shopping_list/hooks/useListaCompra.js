@@ -99,6 +99,9 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
         if (await marcar(item, { at_home: false })) await cargar();
     };
 
+    /** Corrige el pasillo, también para las próximas listas. */
+    const cambiarPasillo = (item, category) => marcar(item, { category });
+
     const anyadir = async (texto) => {
         const leido = leerIngrediente(texto);
         if (!leido || !lista) return false;
@@ -155,6 +158,6 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
                     : `${partes.enLista.length} producto${partes.enLista.length === 1 ? '' : 's'}`,
                 partes.total > 0 && euros(partes.total),
             ].filter(Boolean).join(' · '),
-        tachar, yaLoTengo, devolver, anyadir, borrar, elegirProducto,
+        tachar, yaLoTengo, devolver, cambiarPasillo, anyadir, borrar, elegirProducto,
     };
 };

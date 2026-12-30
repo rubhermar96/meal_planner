@@ -20,8 +20,8 @@ from users.views import (
     PasswordResetRequestView,
     PasswordResetConfirmView,
     TokenObtenerView,
+    TokenRenovarView,
 )
-from rest_framework_simplejwt.views import TokenRefreshView
 
 # El router crea automáticamente rutas como /meals/, /meals/5/, etc.
 router = DefaultRouter()
@@ -40,7 +40,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include(router.urls)), # Todas nuestras rutas empezarán por /api/
     path('api/token/', TokenObtenerView.as_view(), name='token_obtain_pair'),
-    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/token/refresh/', TokenRenovarView.as_view(), name='token_refresh'),
     path('api/register/', RegisterView.as_view(), name='register'),
     path('api/password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
     path('api/password-reset/confirm/', PasswordResetConfirmView.as_view(),

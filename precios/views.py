@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from meal_backend.parametros import entero
 from recipes.models import Ingredient
 from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .serializers import EquivalenciaSerializer, ProductoSerializer, TipoProductoSerializer
@@ -23,9 +24,9 @@ def buscar(request):
     """
     texto = request.query_params.get('q', '')
     proveedor = request.query_params.get('proveedor', Proveedor.MERCADONA)
-    tipo = request.query_params.get('tipo')
+    tipo = entero(request.query_params, 'tipo')
 
-    if tipo:
+    if tipo is not None:
         # Todos los productos de un tipo genérico ("Arroz"), del más barato por
         # unidad de referencia al más caro: es el orden en que se decide.
         productos = (

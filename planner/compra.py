@@ -15,6 +15,7 @@ from django.utils import timezone
 from precios.catalogo import donde_se_guarda, sugerir
 from precios.servicio import productos_habituales
 from recipes.medidas import AL_GUSTO, es_basico
+from recipes.models import Ingredient
 from recipes.texto import clave
 from . import almacen
 from .models import PantryItem, ShoppingList, ShoppingListItem
@@ -107,6 +108,20 @@ def devolver(item, de_verdad_no_hay=False):
 def _apuntar(item, entrada):
     item.stored_quantity, item.stored_unit = entrada
     item.save(update_fields=['stored_quantity', 'stored_unit'])
+
+
+@transaction.atomic
+def cambiar_de_pasillo(item):
+    """
+    Corrige dónde está algo en la tienda, también para las próximas listas: el
+    pasillo sale del ingrediente, y si no se cambiara ahí volvería al de antes.
+    """
+    grupo = item.shopping_list.group
+    buscada = clave(item.name)
+    iguales = [i.pk for i in Ingredient.objects.filter(user__in=grupo.members.all())
+               if clave(i.name) == buscada]
+    Ingredient.objects.filter(pk__in=iguales).update(category=item.category)
+    PantryItem.objects.filter(group=grupo, clave=buscada).update(category=item.category)
 
 
 # --- Poner la lista al día -------------------------------------------------

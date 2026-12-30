@@ -43,6 +43,13 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Listo: {resumen['creados']} productos nuevos, "
             f"{resumen['actualizados']} actualizados, "
+            f"{resumen.get('retirados', 0)} que ya no se venden, "
             f"{resumen.get('tipos', 0)} tipos. "
             f"{vinculados} ingredientes enlazados con su tipo."
         ))
+        if resumen.get('fallidas'):
+            # Con código de error, para que quien la lance se entere.
+            raise CommandError(
+                f"{resumen['fallidas']} secciones no han respondido. Lo demás está guardado: "
+                "vuelve a lanzarla más tarde para completarlas."
+            )
