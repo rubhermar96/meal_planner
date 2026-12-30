@@ -4,7 +4,8 @@ from collections import namedtuple
 from django.db import models
 
 from recipes.models import Ingredient
-from recipes.units import a_unidad_de_referencia
+from recipes.medidas import convertir
+from recipes.units import normalize_unit
 
 
 # Lo que hay que pagar en caja: envases enteros y su precio. `exacta` es falso
@@ -140,6 +141,11 @@ class Producto(models.Model):
         return contenido
 
     @property
+    def es_comida(self):
+        from .catalogo import COMESTIBLE   # catalogo importa este módulo
+        return not self.tipo_id or self.tipo.ruta.startswith(COMESTIBLE)
+
+    @property
     def presentacion(self):
         """Cómo se vende: 'Paquete de 1 kg', 'Pack de 6, 720 g'."""
         magnitud = _MAGNITUD.get(self.unidad_referencia)
@@ -160,7 +166,23 @@ class Producto(models.Model):
             return f'{envase} de {medida}'
         return envase or medida[:1].upper() + medida[1:] or 'Unidad'
 
-    def compra_para(self, cantidad, unidad):
+    def lo_que_trae(self, paquetes, unidad_pedida=''):
+        """
+        (cantidad, unidad) que entra en casa al comprar esos envases.
+
+        La fruta suelta y los huevos se cuentan; un pack se cuenta solo si la
+        receta lo pedía así (tres yogures), y si no se pesa (240 g de atún).
+        """
+        contenido = self.contenido
+        pesa = next(((u, contenido[m]) for m, u in (('kg', 'gramos'), ('l', 'mililitros')) if m in contenido), None)
+        se_cuenta = not self.unidades_pack or normalize_unit(unidad_pedida) == 'unidades'
+        if 'ud' in contenido and (pesa is None or se_cuenta):
+            return contenido['ud'] * paquetes, 'unidades'
+        if pesa:
+            return round(pesa[1] * 1000 * paquetes, 1), pesa[0]
+        return paquetes, 'unidades'
+
+    def compra_para(self, cantidad, unidad, nombre=''):
         """
         Cuántos envases hay que comprar para esa cantidad y lo que cuestan.
 
@@ -173,9 +195,21 @@ class Producto(models.Model):
         if self.precio is None:
             return None
 
-        convertida, referencia = a_unidad_de_referencia(cantidad or 0, unidad)
-        contiene = self.contenido.get(referencia)
-        exacta = bool(convertida is not None and contiene)
+        # Primero en la misma medida que pide la receta; si no, pasando de piezas
+        # a peso: de una malla de un kilo salen seis cebollas.
+        contenido = self.contenido
+        convertida = contiene = None
+        if cantidad:
+            opciones = [('ud', 'unidades', 1), ('kg', 'gramos', 1000), ('l', 'mililitros', 1000)]
+            if normalize_unit(unidad) != 'unidades':
+                opciones = opciones[1:] + opciones[:1]
+            for magnitud, en, factor in opciones:
+                if magnitud in contenido:
+                    convertida = convertir(nombre or self.nombre, cantidad, unidad, en)
+                    if convertida is not None:
+                        contiene = contenido[magnitud] * factor
+                        break
+        exacta = bool(contiene)
 
         # El margen evita que 0,3 / 0,1 = 3,0000000000000004 sean cuatro.
         paquetes = max(1, math.ceil(convertida / contiene - 1e-6)) if exacta else 1

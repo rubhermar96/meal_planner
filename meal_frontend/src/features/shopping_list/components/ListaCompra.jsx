@@ -1,45 +1,10 @@
-import { useState } from 'react';
-import { CheckIcon, ChevronRightIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronRightIcon } from '@heroicons/react/24/outline';
+import { AnyadirTexto } from '../../../components/AnyadirTexto';
 import { Aviso } from '../../../components/Aviso';
+import { Casilla } from '../../../components/Casilla';
 import { agruparPorCategoria } from '../../../utils/categorias';
 import { diaYMes } from '../../../utils/fechas';
 import { detalleDeLinea, euros } from '../resumen';
-
-export const Casilla = ({ marcada }) => (
-    <span
-        aria-hidden="true"
-        className={`flex size-[22px] shrink-0 items-center justify-center rounded-md ${marcada
-            ? 'bg-primario text-sobre-primario'
-            : 'border-[1.5px] border-tenue'}`}
-    >
-        {marcada && <CheckIcon className="size-4 stroke-[2.5]" />}
-    </span>
-);
-
-const Anyadir = ({ onAnyadir }) => {
-    const [texto, setTexto] = useState('');
-
-    return (
-        <form
-            className="flex gap-2"
-            onSubmit={async (e) => {
-                e.preventDefault();
-                // Se vacía ya, para poder escribir el siguiente sin esperar.
-                const escrito = texto;
-                setTexto('');
-                if (escrito.trim() && !await onAnyadir(escrito)) setTexto(actual => actual || escrito);
-            }}
-        >
-            <label className="min-w-0 flex-1">
-                <span className="sr-only">Añadir producto</span>
-                <input value={texto} onChange={e => setTexto(e.target.value)} placeholder="Añadir producto" maxLength={120} autoComplete="off" enterKeyHint="done" className="campo" />
-            </label>
-            <button type="submit" aria-label="Añadir a la lista" className="boton-icono border border-campo">
-                <PlusIcon className="size-5" />
-            </button>
-        </form>
-    );
-};
 
 /** Lista de la compra: se usa en su pantalla y al lado de la semana. */
 export const ListaCompra = ({ compra, onAbrir }) => {
@@ -56,7 +21,7 @@ export const ListaCompra = ({ compra, onAbrir }) => {
 
     return (
         <>
-            <Anyadir onAnyadir={compra.anyadir} />
+            <AnyadirTexto etiqueta="Añadir producto" onAnyadir={compra.anyadir} />
 
             {enLista.length === 0 && enCasa.length === 0 && (
                 <Aviso>Lo que planifiques en la semana aparecerá aquí.</Aviso>

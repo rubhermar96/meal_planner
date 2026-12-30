@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from recipes.models import Meal
+from . import almacen
 from .models import DailyPlan
 
 PRINCIPALES = ('LUNCH', 'DINNER')
@@ -36,6 +36,10 @@ def mover(plan, dia, franja):
     desplazados = list(
         DailyPlan.objects.filter(group=plan.group_id, date=dia, meal_slot=franja).exclude(pk=plan.pk)
     )
+    for movido in [plan, *desplazados]:
+        # Ya no es el día en que se cocinó: se devuelve y se verá cuando toque.
+        if movido.cooked is not None:
+            almacen.descocinar(movido)
     for otro in desplazados:
         otro.date, otro.meal_slot = plan.date, plan.meal_slot
         otro.save(update_fields=['date', 'meal_slot'])
@@ -89,7 +93,8 @@ def historial(grupo):
 @transaction.atomic
 def completar(grupo, lunes):
     """
-    Rellena las comidas y cenas que faltan, con lo que hace más que no se come.
+    Rellena las comidas y cenas que faltan: primero con lo que hay en casa y,
+    entre eso, con lo que hace más que no se come.
 
     Los desayunos y los extras se dejan: son más de costumbre que de variar, y
     para eso está repetir.
@@ -116,11 +121,17 @@ def completar(grupo, lunes):
 
     # Lo que solo se ha tomado para desayunar o entre horas no es una cena.
     recetas = [
-        r for r in Meal.objects.filter(user__in=grupo.members.all()).order_by('id')
+        r for r in almacen.recetas_del_grupo(grupo)
         if not franjas(r) or any(franjas(r).get(f) for f in PRINCIPALES)
     ]
     if not recetas:
         return []
+
+    hoy = timezone.localdate()
+    existencias = almacen.Existencias.de(grupo)
+    existencias.reservar(almacen.necesidades(grupo, hoy, max(dias[-1], hoy + timedelta(days=6))))
+    lleva = {r.id: almacen.lo_que_lleva(r, grupo.default_servings) for r in recetas}
+    prisa = {c for c, i in existencias.items.items() if almacen.corre_prisa(i, hoy)}
 
     nuevos = []
     for dia in dias:
@@ -129,11 +140,13 @@ def completar(grupo, lunes):
                 continue
 
             def orden(receta):
-                usos = franjas(receta)
+                usos, suyo = franjas(receta), lleva[receta.id]
                 return (
                     (dia, receta.id) in por_dia,              # Nunca dos veces el mismo día
                     veces[receta.id],
                     not usos,                                 # Sin estrenar: podría ser un desayuno
+                    not suyo or bool(existencias.faltan(suyo)),
+                    not any(c in prisa and existencias.quedan(c) for c in suyo),
                     not usos.get(franja),                     # Mejor a su hora habitual
                     ultima.get(receta.id, date.min),
                 )
@@ -141,6 +154,7 @@ def completar(grupo, lunes):
             elegida = min(recetas, key=orden)
             veces[elegida.id] += 1
             ultima[elegida.id] = dia
+            existencias.reservar(lleva[elegida.id])
             por_dia.add((dia, elegida.id))
             nuevos.append(DailyPlan(
                 group=grupo, date=dia, meal_slot=franja, meal=elegida,

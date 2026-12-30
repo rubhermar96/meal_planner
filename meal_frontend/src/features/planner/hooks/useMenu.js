@@ -4,6 +4,7 @@ import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { diaLargo } from '../../../utils/fechas';
 import { franja } from '../../../utils/franjas';
+import { enumerar } from '../../pantry/textos';
 
 export const nombreDelPlan = (plan) => plan.meal_details?.name ?? plan.custom_name ?? 'Sin nombre';
 
@@ -121,6 +122,17 @@ export const useMenu = ({ grupoId, inicio, fin }) => {
             () => api.post(`plans/${plan.id}/move/`, { date: plan.date, meal_slot: plan.meal_slot })];
     }, 'No se ha podido mover');
 
+    /** Hecho (descuenta del almacén), no hecho (lo devuelve) o pendiente: true, false o null. */
+    const cocinar = (plan, hecho) => hacer(async () => {
+        const { data } = await api.post(`plans/${plan.id}/cook/`, { cooked: hecho });
+        const gastado = data.consumed.map(g => g.name);
+        return [
+            !hecho ? `${nombreDelPlan(plan)}: no se hizo`
+                : gastado.length ? `Gastado del almacén: ${enumerar(gastado)}` : `${nombreDelPlan(plan)}, hecho`,
+            () => api.post(`plans/${plan.id}/cook/`, { cooked: plan.cooked }),
+        ];
+    }, 'No se ha podido guardar');
+
     const enBloque = (ids) => ids.length > 0 && (() => api.post('plans/undo/', { ids }));
 
     const repetir = (plan) => hacer(async () => {
@@ -152,6 +164,6 @@ export const useMenu = ({ grupoId, inicio, fin }) => {
 
     return {
         planes, estado, version, cargar,
-        poner, cambiar, quitar, mover, repetir, completar, copiarSemana, cambiarPersonas,
+        poner, cambiar, quitar, mover, cocinar, repetir, completar, copiarSemana, cambiarPersonas,
     };
 };

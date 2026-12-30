@@ -21,18 +21,25 @@ const desentona = (usos, franja) => {
     return usos[franja] ? 0 : 2;
 };
 
+/** Antes lo que ya se puede hacer, y antes aún si gasta algo que corre prisa. */
+const segunElAlmacen = (info) => {
+    const seTiene = info?.missing.length === 0;
+    return [seTiene ? 0 : 1, seTiene && info.soon.length ? 0 : 1];
+};
+
 /**
  * Las recetas en el orden en que conviene ofrecerlas para una comida: lo que pega
- * a esa hora, lo que aún no está esta semana, lo más habitual, las favoritas y lo
- * que hace más que no se come.
+ * a esa hora, lo que aún no está esta semana, lo que se puede hacer con lo que hay
+ * en casa, lo más habitual, las favoritas y lo que hace más que no se come.
  */
-export const ordenarParaFranja = (recetas, { franja, historial, estaSemana }) => {
+export const ordenarParaFranja = (recetas, { franja, historial, estaSemana, sugerencias = {} }) => {
     const puntos = (receta) => {
         const { slots, last } = historial[receta.id] ?? {};
         return [
             desentona(slots, franja),
             // El desayuno se repite; repetir la cena, no tanto.
             franja !== 'BREAKFAST' && estaSemana.has(receta.id) ? 1 : 0,
+            ...segunElAlmacen(sugerencias[receta.id]),
             slots?.[franja] ? 0 : 1,
             receta.is_favorite ? 0 : 1,
             last ?? '',

@@ -12,17 +12,19 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from precios.models import Producto, Proveedor
+from precios.models import Producto, Proveedor, TipoProducto
 from precios.servicio import emparejar
 from recipes.models import Ingredient, Meal, RecipeIngredient
 from users.models import PlanningGroup
-from .models import DailyPlan, ShoppingList, ShoppingListItem
+from . import almacen, ticket
+from .models import DailyPlan, NombreDeTicket, PantryItem, ShoppingList, ShoppingListItem, Ticket
 
 
 def resultados(respuesta):
@@ -33,7 +35,12 @@ def resultados(respuesta):
 
 @override_settings(SECURE_SSL_REDIRECT=False)
 class BaseDatosDePrueba(APITestCase):
+    # Las pruebas pasan todas en esta fecha: lo que está por cocinar y lo que ya
+    # se da por comido depende del día que sea.
+    HOY = date(2026, 1, 1)
+
     def setUp(self):
+        self.es_dia(self.HOY)
         self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
         self.otro = User.objects.create_user('otro', 'otro@correo.com', 'ClaveSegura123')
 
@@ -52,6 +59,11 @@ class BaseDatosDePrueba(APITestCase):
         )
 
         self.client.force_authenticate(user=self.yo)
+
+    def es_dia(self, dia):
+        parche = patch('django.utils.timezone.localdate', return_value=dia)
+        parche.start()
+        self.addCleanup(parche.stop)
 
 
 class DailyPlanApiTests(BaseDatosDePrueba):
@@ -460,11 +472,15 @@ class CompraAlDiaTests(BaseDatosDePrueba):
         self.assertEqual(next(iter(items.values()))['quantity'], 350)
 
     def test_lo_que_no_se_puede_sumar_va_en_la_misma_linea(self):
-        self._planificar(self._receta(('Garbanzos', 2, 'cucharada'), ('Garbanzos', 0, 'al gusto')), 2)
+        self._planificar(self._receta(
+            ('Garbanzos', 2, 'cucharada'),     # 30 g: esto sí se puede sumar
+            ('Garbanzos', 2, 'lata'),
+            ('Garbanzos', 0, 'al gusto'),
+        ), 2)
         items = self._abrir()
         self.assertEqual(len(items), 1)
-        self.assertEqual(items['Garbanzos']['quantity'], 300)
-        self.assertEqual(items['Garbanzos']['extra_quantity'], '2 cucharadas')
+        self.assertEqual(items['Garbanzos']['quantity'], 330)
+        self.assertEqual(items['Garbanzos']['extra_quantity'], '2 latas')
 
     def test_al_gusto_aparece_sin_cantidad(self):
         self._planificar(self._receta(('Sal', 0, 'al gusto')), 2)
@@ -704,13 +720,7 @@ class PrecioDeLaListaTests(BaseDatosDePrueba):
 class MenuTests(BaseDatosDePrueba):
     """Lo que se puede hacer con los platos de la semana."""
 
-    LUNES = date(2026, 1, 5)
-
-    def setUp(self):
-        super().setUp()
-        parche = patch('planner.semana.timezone.localdate', return_value=self.LUNES)
-        parche.start()
-        self.addCleanup(parche.stop)
+    LUNES = HOY = date(2026, 1, 5)
 
     def _plan(self, dia=0, franja='LUNCH', **datos):
         base = dict(group=self.mi_grupo, date=self.LUNES + timedelta(days=dia), meal_slot=franja,
@@ -789,8 +799,8 @@ class MenuTests(BaseDatosDePrueba):
     def test_repetir_rellena_solo_los_dias_libres_y_por_venir(self):
         plan = self._plan(franja='BREAKFAST')
         self._plan(2, 'BREAKFAST', meal=None, custom_name='Tostadas')
-        with patch('planner.semana.timezone.localdate', return_value=self.LUNES + timedelta(days=1)):
-            respuesta = self.client.post(f'/api/plans/{plan.id}/repeat/')
+        self.es_dia(self.LUNES + timedelta(days=1))
+        respuesta = self.client.post(f'/api/plans/{plan.id}/repeat/')
         self.assertEqual(respuesta.json()['creados'], 5)   # 7 menos lunes (pasado) y miércoles
 
     # -- Completar
@@ -868,3 +878,462 @@ class MenuTests(BaseDatosDePrueba):
             with self.subTest(grupo=grupo):
                 respuesta = self.client.get(f'/api/plans/history/?group={grupo}')
                 self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class AlmacenTests(BaseDatosDePrueba):
+    """Lo que hay en casa entra al comprar y sale al cocinar."""
+
+    HOY = date(2026, 1, 5)      # Lunes
+
+    def setUp(self):
+        super().setUp()
+        self.garbanzos = Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Garbanzos', envase='Paquete',
+            tamano=1, unidad_referencia='kg', precio=Decimal('2.00'))
+
+    def _plan(self, dia=0, personas=6, receta=None):      # 6 personas: 300 g
+        return DailyPlan.objects.create(
+            group=self.mi_grupo, date=self.HOY + timedelta(days=dia), meal=receta or self.mi_receta,
+            meal_slot='LUNCH', target_servings=personas)
+
+    def _receta(self, nombre, *ingredientes):
+        receta = Meal.objects.create(name=nombre, user=self.yo, base_servings=2)
+        for cual, cantidad, unidad in ingredientes:
+            ingrediente, _ = Ingredient.objects.get_or_create(name=cual, user=self.yo)
+            RecipeIngredient.objects.create(meal=receta, ingredient=ingrediente, quantity=cantidad, unit=unidad)
+        return receta
+
+    def _lista(self, semana=0):
+        lunes = date(2026, 1, 5) + timedelta(weeks=semana)
+        respuesta = self.client.post('/api/shopping-lists/generate/', {
+            'start_date': lunes, 'end_date': lunes + timedelta(days=6), 'group': self.mi_grupo.id,
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED, respuesta.content)
+        return {i['name']: i for i in respuesta.json()['items']}
+
+    def _marcar(self, item, **datos):
+        respuesta = self.client.patch(f"/api/shopping-list-items/{item['id']}/", datos, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK, respuesta.content)
+
+    def _anyadir(self, nombre, cantidad=None, unidad='', **datos):
+        respuesta = self.client.post('/api/pantry/', {
+            'group': self.mi_grupo.id, 'name': nombre, 'quantity': cantidad, 'unit': unidad, **datos,
+        }, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED, respuesta.content)
+        return respuesta.json()
+
+    def _en_casa(self):
+        respuesta = self.client.get(f'/api/pantry/?group={self.mi_grupo.id}')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK, respuesta.content)
+        return {i['name']: (i['quantity'], i['unit']) for i in resultados(respuesta)}
+
+    def _cocinar(self, plan, hecho=True):
+        respuesta = self.client.post(f'/api/plans/{plan.id}/cook/', {'cooked': hecho}, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK, respuesta.content)
+        return respuesta.json()
+
+    # -- Entra al comprar
+    def test_al_tachar_entra_el_paquete_entero(self):
+        self._plan()
+        self._marcar(self._lista()['Garbanzos'], is_purchased=True)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+        # Y sigue en la lista como comprado, no como "ya en casa".
+        item = self._lista()['Garbanzos']
+        self.assertEqual((item['is_purchased'], item['at_home']), (True, False))
+
+    def test_al_destachar_sale_solo_lo_que_entro(self):
+        self._anyadir('Garbanzos', 100, 'gramos')
+        self._plan()
+        item = self._lista()['Garbanzos']
+        self.assertEqual(item['quantity'], 200)      # 300 menos lo que hay
+        self._marcar(item, is_purchased=True)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1100, 'gramos')})
+        self._marcar(item, is_purchased=False)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (100, 'gramos')})
+
+    def test_tachar_dos_veces_no_lo_mete_dos_veces(self):
+        self._plan()
+        item = self._lista()['Garbanzos']
+        self._marcar(item, is_purchased=True)
+        self._marcar(item, is_purchased=True)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+
+    def test_ya_lo_tengo_apunta_lo_justo_y_se_puede_deshacer(self):
+        self._plan()
+        item = self._lista()['Garbanzos']
+        self._marcar(item, at_home=True)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (300, 'gramos')})
+        self.assertTrue(self._lista()['Garbanzos']['at_home'])
+        self._marcar(item, at_home=False)
+        self.assertEqual(self._en_casa(), {})
+        self.assertFalse(self._lista()['Garbanzos']['at_home'])
+
+    def test_lo_anyadido_a_mano_a_la_lista_tambien_entra(self):
+        self._plan()
+        self._lista()
+        lista = ShoppingList.objects.get()
+        nuevo = self.client.post('/api/shopping-list-items/', {
+            'shopping_list': lista.id, 'name': 'Servilletas', 'quantity': 2, 'unit': 'unidades'}, format='json').json()
+        self._marcar(nuevo, is_purchased=True)
+        self.assertEqual(self._en_casa()['Servilletas'], (2, 'unidades'))
+
+    # -- La lista cuenta con lo que hay
+    def test_lo_que_ya_hay_no_se_vuelve_a_comprar(self):
+        self._anyadir('garbanzo', 2, 'kilogramos')
+        self._plan()
+        self.assertTrue(self._lista()['Garbanzos']['at_home'])
+
+    def test_lo_de_esta_semana_no_se_cuenta_dos_veces_para_la_siguiente(self):
+        self._anyadir('Garbanzos', 400, 'gramos')
+        self._plan(dia=3)           # Gasta 300
+        self._plan(dia=9)           # Otros 300, con 100 que quedan
+        self.assertTrue(self._lista()['Garbanzos']['at_home'])
+        self.assertEqual(self._lista(semana=1)['Garbanzos']['quantity'], 200)
+
+    def test_hace_falta_corrige_un_almacen_equivocado(self):
+        self._anyadir('Garbanzos', 1, 'kilogramos')
+        self._plan()
+        self._marcar(self._lista()['Garbanzos'], at_home=False)
+        self.assertEqual(self._en_casa(), {})
+        self.assertEqual(self._lista()['Garbanzos']['quantity'], 300)
+
+    def test_lo_que_ya_se_ha_comido_no_se_compra_pero_lo_comprado_se_ve(self):
+        self._plan()
+        self._plan(dia=1, receta=self._receta('Otra', ('Arroz', 100, 'gramos')), personas=2)
+        self._marcar(self._lista()['Garbanzos'], is_purchased=True)
+        self.es_dia(self.HOY + timedelta(days=2))
+        self.assertEqual({n: i['is_purchased'] for n, i in self._lista().items()}, {'Garbanzos': True})
+
+    def test_una_semana_pasada_se_queda_como_estaba(self):
+        self._plan()
+        antes = self._lista()
+        self.es_dia(self.HOY + timedelta(days=20))
+        self.assertEqual(self._lista(), antes)
+
+    # -- Sale al cocinar
+    def test_cocinar_descuenta_y_deshacer_lo_devuelve(self):
+        self._anyadir('Garbanzos', 1, 'kilogramos', use_by='2026-02-01')
+        plan = self._plan()
+        self.assertEqual(self._cocinar(plan)['consumed'][0]['quantity'], 300)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (700, 'gramos')})
+        self._cocinar(plan)         # Otra vez no descuenta más
+        self.assertEqual(self._en_casa(), {'Garbanzos': (700, 'gramos')})
+        self._cocinar(plan, None)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+
+    def test_si_se_acaba_desaparece_y_al_deshacer_vuelve_igual(self):
+        self._anyadir('Garbanzos', 305, 'gramos', bought_on='2026-01-02', use_by='2026-02-01')
+        plan = self._plan()
+        self._cocinar(plan)
+        self.assertEqual(self._en_casa(), {})       # 5 g no son nada
+        self._cocinar(plan, None)
+        item = PantryItem.objects.get()
+        self.assertEqual((item.quantity, item.bought_on, item.use_by),
+                         (305, date(2026, 1, 2), date(2026, 2, 1)))
+
+    def test_las_piezas_se_descuentan_del_peso(self):
+        self._anyadir('Cebolla', 1, 'kilogramos')
+        self._cocinar(self._plan(receta=self._receta('Sopa', ('Cebolla', 2, 'unidades')), personas=2))
+        self.assertEqual(self._en_casa(), {'Cebolla': (700, 'gramos')})
+
+    def test_los_dias_pasados_se_dan_por_cocinados(self):
+        self._anyadir('Garbanzos', 1, 'kilogramos')
+        ayer, hoy = self._plan(dia=-1), self._plan(dia=0)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (700, 'gramos')})
+        ayer.refresh_from_db(), hoy.refresh_from_db()
+        self.assertEqual((ayer.cooked, hoy.cooked), (True, None))
+        # Si al final no se hizo, se dice y no se vuelve a descontar.
+        self._cocinar(ayer, False)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+
+    def test_quitar_o_cambiar_un_plato_cocinado_devuelve_lo_gastado(self):
+        self._anyadir('Garbanzos', 1, 'kilogramos')
+        plan = self._plan()
+        self._cocinar(plan)
+        self.client.patch(f'/api/plans/{plan.id}/', {'target_servings': 2}, format='json')
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+        self._cocinar(plan)
+        self.assertEqual(self._en_casa(), {'Garbanzos': (900, 'gramos')})
+        self.client.post(f'/api/plans/{plan.id}/move/', {'date': '2026-01-08'}, format='json')
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+        self._cocinar(plan)
+        self.client.delete(f'/api/plans/{plan.id}/')
+        self.assertEqual(self._en_casa(), {'Garbanzos': (1000, 'gramos')})
+
+    def test_no_se_cocina_el_plan_de_otro_grupo(self):
+        ajeno = DailyPlan.objects.create(group=self.grupo_ajeno, date=self.HOY, meal=self.receta_ajena)
+        self.assertEqual(self.client.post(f'/api/plans/{ajeno.id}/cook/', {'cooked': True}, format='json').status_code,
+                         status.HTTP_404_NOT_FOUND)
+
+    # -- Básicos
+    def test_de_un_basico_solo_se_sabe_si_hay(self):
+        con_sal = self._receta('Con sal', ('Sal', 5, 'gramos'))
+        self._plan(receta=con_sal)
+        self._marcar(self._lista()['Sal'], at_home=True)
+        item = PantryItem.objects.get()
+        self.assertEqual((item.is_staple, item.available, item.quantity), (True, True, None))
+        # Cocinar no la gasta
+        self._cocinar(self._plan(receta=con_sal))
+        self.assertTrue(self._lista()['Sal']['at_home'])
+
+    def test_un_basico_que_se_acaba_vuelve_solo_a_la_lista(self):
+        sal = self._anyadir('Sal')
+        self.client.patch(f"/api/pantry/{sal['id']}/", {'available': False}, format='json')
+        item = self._lista()['Sal']
+        self.assertFalse(item['at_home'])
+        self._marcar(item, is_purchased=True)
+        self.assertTrue(PantryItem.objects.get().available)
+        self._marcar(item, is_purchased=False)
+        self.assertFalse(PantryItem.objects.get().available)
+
+    def test_se_acabo_algo_que_no_es_basico(self):
+        item = self._anyadir('Pollo', 300, 'gramos')
+        self.client.patch(f"/api/pantry/{item['id']}/", {'available': False}, format='json')
+        self.assertEqual(self._en_casa(), {})
+
+    # -- A mano
+    def test_anyadir_lo_mismo_suma_aunque_cambie_el_nombre_o_la_unidad(self):
+        self._anyadir('Arroz', 500, 'gramos')
+        self._anyadir('arroces', 1, 'kilogramos')
+        self.assertEqual(self._en_casa(), {'Arroz': (1500, 'gramos')})
+
+    def test_no_se_admiten_datos_imposibles(self):
+        for datos in ({'name': ' '}, {'name': 'Pan', 'quantity': -1}, {'name': 'Pan', 'group': self.grupo_ajeno.id}):
+            with self.subTest(datos=datos):
+                respuesta = self.client.post('/api/pantry/', {'group': self.mi_grupo.id, **datos}, format='json')
+                self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_no_se_puede_dejar_dos_lineas_con_el_mismo_nombre(self):
+        self._anyadir('Arroz', 1, 'kilogramos')
+        otro = self._anyadir('Pasta', 1, 'kilogramos')
+        respuesta = self.client.patch(f"/api/pantry/{otro['id']}/", {'name': 'ARROZ'}, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_no_se_ve_ni_se_toca_el_almacen_de_otro_grupo(self):
+        ajeno = PantryItem.objects.create(group=self.grupo_ajeno, name='Trufa', quantity=1, unit='gramos')
+        self.assertEqual(self.client.get(f'/api/pantry/?group={self.grupo_ajeno.id}').status_code,
+                         status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.get('/api/pantry/').status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.delete(f'/api/pantry/{ajeno.id}/').status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(f'/api/pantry/suggestions/?group={self.grupo_ajeno.id}').status_code,
+                         status.HTTP_400_BAD_REQUEST)
+
+    # -- Gastar pronto
+    def test_avisa_de_lo_que_corre_prisa(self):
+        def prisa(nombre, dias, **datos):
+            creado = self._anyadir(nombre, 300, 'gramos', bought_on=(self.HOY - timedelta(days=dias)).isoformat(), **datos)
+            return creado['corre_prisa']
+
+        self.assertTrue(prisa('Merluza', 0))
+        self.assertFalse(prisa('Calabacín', 1))
+        self.assertTrue(prisa('Brócoli', 5))
+        self.assertFalse(prisa('Patatas', 10))
+        self.assertFalse(prisa('Arroz', 300))
+        self.assertTrue(prisa('Mermelada', 0, use_by='2026-01-06'))
+
+    def test_lo_congelado_no_corre_prisa_aunque_sea_pescado(self):
+        tipo = TipoProducto.objects.create(proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Merluza',
+                                           ruta='Congelados > Pescado')
+        Producto.objects.create(proveedor=Proveedor.MERCADONA, id_externo='2', nombre='Merluza', tipo=tipo,
+                                envase='Paquete', tamano=0.4, unidad_referencia='kg', precio=Decimal('4'))
+        self._plan(receta=self._receta('Al horno', ('Merluza', 300, 'gramos')), personas=2)
+        self._marcar(self._lista()['Merluza'], is_purchased=True)
+        item = PantryItem.objects.get()
+        self.assertEqual((item.category, almacen.corre_prisa(item)), ('CONGELADOS', False))
+
+    # -- Sugerencias
+    def _sugerencias(self):
+        return self.client.get(f'/api/pantry/suggestions/?group={self.mi_grupo.id}').json()
+
+    def test_dice_que_se_puede_hacer_ya_y_que_falta(self):
+        tortilla = self._receta('Tortilla', ('Huevos', 4, 'unidades'), ('Patatas', 500, 'gramos'),
+                                ('Aceite de oliva', 100, 'mililitros'), ('Perejil', 0, 'al gusto'))
+        self._anyadir('Huevos', 12, 'unidades')
+        self._anyadir('Patatas', 3, 'unidades')         # Unos 540 g
+        datos = self._sugerencias()
+        # El aceite no consta y el perejil es al gusto: no se dice que falten.
+        self.assertEqual(datos[str(tortilla.id)], {'missing': [], 'soon': []})
+        self.assertEqual(datos[str(self.mi_receta.id)]['missing'], ['Garbanzos'])
+
+    def test_con_el_almacen_vacio_no_dice_nada(self):
+        self.assertEqual(self._sugerencias(), {})
+
+    def test_un_basico_agotado_si_falta(self):
+        receta = self._receta('Frito', ('Aceite', 200, 'mililitros'))
+        aceite = self._anyadir('Aceite')
+        self.client.patch(f"/api/pantry/{aceite['id']}/", {'available': False}, format='json')
+        self.assertEqual(self._sugerencias()[str(receta.id)]['missing'], ['Aceite'])
+
+    def test_lo_ya_planificado_no_esta_libre(self):
+        self._anyadir('Garbanzos', 350, 'gramos')
+        self.assertEqual(self._sugerencias()[str(self.mi_receta.id)]['missing'], [])
+        self._plan(dia=2)
+        self.assertEqual(self._sugerencias()[str(self.mi_receta.id)]['missing'], ['Garbanzos'])
+
+    def test_senyala_lo_que_ayudaria_a_gastar(self):
+        crema = self._receta('Crema', ('Calabacín', 300, 'gramos'))
+        self._anyadir('Calabacín', 600, 'gramos', bought_on='2025-12-30')
+        self.assertEqual(self._sugerencias()[str(crema.id)]['soon'], ['Calabacín'])
+
+    def test_completar_la_semana_empieza_por_lo_que_hay_en_casa(self):
+        self._receta('Imposible', ('Bogavante', 1, 'kilogramos'))
+        crema = self._receta('Crema', ('Calabacín', 300, 'gramos'))
+        self._anyadir('Calabacín', 300, 'gramos', bought_on='2025-12-30')
+        self.client.post('/api/plans/fill_week/', {'group': self.mi_grupo.id, 'start_date': '2026-01-05'}, format='json')
+        self.assertEqual(DailyPlan.objects.get(date=self.HOY, meal_slot='LUNCH').meal, crema)
+
+    def test_las_sugerencias_no_hacen_mas_consultas_cuantas_mas_recetas_hay(self):
+        def consultas():
+            with CaptureQueriesContext(connection) as contexto:
+                self._sugerencias()
+            return len(contexto)
+
+        self._anyadir('Garbanzos', 1, 'kilogramos')
+        pocas = consultas()
+        for i in range(8):
+            self._receta(f'R{i}', (f'Cosa {i}', 1, 'gramos'))
+        self.assertEqual(consultas(), pocas)
+
+
+# Con la forma exacta de un ticket digital de 2026, pero inventado.
+TICKET = """
+             MERCADONA, S.A.   A-46103834
+                    CL INVENTADA, 1
+             05/01/2026 19:32       OP: 0000000
+        FACTURA SIMPLIFICADA: 0000-000-000000
+
+Cnt. Descripción                          P. Unit      Importe
+  1  GARBANZO M.COCIDO                                    0,85
+  2  LECHE SEMI                             0,88          1,76
+  1  24 HUEVOS FRESCOS                                    4,75
+  1  PAN CENTENO 51 %                                     1,47
+  1  COLG. TRIPLE ACCION                                  1,95
+    PESCADO
+       LUBINA
+         0,762 kg                     8,25 €/kg           6,29
+  1  CALABACIN VERDE
+         1,310 kg                     1,25 €/kg           1,64
+  1  PARKING                                              0,00
+         ENTRADA  19:01       SALIDA  19:32
+                                           TOTAL (€)     18,71
+                              TARJETA BANCARIA           18,71
+    IVA       BASE IMP. (€)     CUOTA (€)      TOTAL (€)
+    4%             4,47            0,18            4,65
+"""
+
+
+class TicketTests(BaseDatosDePrueba):
+    HOY = date(2026, 1, 6)
+
+    def setUp(self):
+        super().setUp()
+
+        def producto(id_externo, nombre, ruta, tipo, precio, tamano, unidad='kg', referencia=None):
+            Producto.objects.create(
+                proveedor=Proveedor.MERCADONA, id_externo=id_externo, nombre=nombre, envase='Paquete',
+                tipo=TipoProducto.objects.create(proveedor=Proveedor.MERCADONA, id_externo=id_externo,
+                                                 nombre=tipo, ruta=ruta),
+                precio=Decimal(precio), precio_referencia=referencia, tamano=tamano, unidad_referencia=unidad)
+
+        producto('1', 'Garbanzo cocido Hacendado', 'Arroz, legumbres y pasta > Legumbres', 'Garbanzos', '0.85', 0.4)
+        producto('2', 'Leche semidesnatada Hacendado', 'Huevos, leche y mantequilla > Leche', 'Leche', '0.88', 1, 'l')
+        producto('3', 'Dentífrico Triple Acción Colgate', 'Cuidado facial y corporal > Higiene bucal', 'Dentífrico',
+                 '1.95', 0.1, '100 ml')
+        producto('4', 'Calabacín verde', 'Fruta y verdura > Verdura', 'Calabacín', '0.50', 0.4, 'kg', Decimal('1.25'))
+        Ingredient.objects.create(name='Huevo', user=self.yo)
+
+    def _leido(self):
+        return ticket.leer(TICKET)
+
+    def _subir(self, contenido=b'%PDF', texto=TICKET, **datos):
+        fichero = SimpleUploadedFile('ticket.pdf', contenido, content_type='application/pdf')
+        with patch('planner.ticket.texto_del_pdf', return_value=texto):
+            return self.client.post('/api/pantry/ticket/', {'group': self.mi_grupo.id, 'file': fichero, **datos})
+
+    def _guardar(self, leido, **cambios):
+        lineas = [{**l, **cambios.get(l['texto'], {})} for l in leido['lineas']]
+        return self.client.post('/api/pantry/save_ticket/', {
+            'group': self.mi_grupo.id, 'fecha': leido['fecha'], 'total': leido['total'],
+            'huella': leido['huella'], 'lineas': lineas}, format='json')
+
+    def test_lee_las_lineas_de_todas_las_formas(self):
+        leido = self._leido()
+        self.assertEqual((leido.fecha, leido.total, leido.cuadra), (date(2026, 1, 5), 18.71, True))
+        self.assertEqual([tuple(l) for l in leido.lineas], [
+            ('GARBANZO M.COCIDO', 1, None, 0.85, 0.85),
+            ('LECHE SEMI', 2, None, 0.88, 1.76),
+            ('24 HUEVOS FRESCOS', 1, None, 4.75, 4.75),
+            ('PAN CENTENO 51 %', 1, None, 1.47, 1.47),
+            ('COLG. TRIPLE ACCION', 1, None, 1.95, 1.95),
+            ('LUBINA', 1, 0.762, 8.25, 6.29),
+            ('CALABACIN VERDE', 1, 1.31, 1.25, 1.64),
+        ])
+
+    def test_si_no_suma_lo_que_pone_se_avisa(self):
+        self.assertFalse(ticket.leer(TICKET.replace('18,71', '20,00')).cuadra)
+
+    def test_lo_que_no_es_un_ticket_se_dice_claro(self):
+        for texto in ('', 'Factura de la luz', TICKET.replace('Descripción', 'Concepto'), TICKET.split('  1  GARB')[0]):
+            with self.subTest(texto=texto[:20]), self.assertRaises(ticket.TicketIlegible):
+                ticket.leer(texto)
+        with self.assertRaises(ticket.TicketIlegible):
+            ticket.texto_del_pdf(b'esto no es un pdf')
+
+    def test_reconoce_cada_cosa_y_la_llama_como_en_las_recetas(self):
+        lineas = {l['texto']: l for l in self._subir().json()['lineas']}
+        self.assertEqual({t: (l['name'], l['quantity'], l['unit'], l['incluir']) for t, l in lineas.items()}, {
+            'GARBANZO M.COCIDO': ('Garbanzos', 400, 'gramos', True),
+            'LECHE SEMI': ('Leche semidesnatada', 2000, 'mililitros', True),
+            '24 HUEVOS FRESCOS': ('Huevo', 24, 'unidades', True),
+            'PAN CENTENO 51 %': ('Pan centeno 51 %', 1, 'unidades', True),
+            'COLG. TRIPLE ACCION': ('Dentífrico Triple Acción Colgate', 100, 'mililitros', False),
+            'LUBINA': ('Lubina', 762, 'gramos', True),
+            'CALABACIN VERDE': ('Calabacín verde', 1310, 'gramos', True),
+        })
+
+    def test_leerlo_no_guarda_nada_hasta_revisarlo(self):
+        self._subir()
+        self.assertFalse(PantryItem.objects.exists() or Ticket.objects.exists())
+
+    def test_al_guardarlo_entra_en_casa_con_la_fecha_de_la_compra(self):
+        respuesta = self._guardar(self._subir().json())
+        self.assertEqual(respuesta.json(), {'guardados': 6, 'ya_estaban': 0})
+        lubina = PantryItem.objects.get(name='Lubina')
+        self.assertEqual((lubina.quantity, lubina.bought_on), (762, date(2026, 1, 5)))
+        self.assertTrue(self._subir().json()['repetido'])
+
+    def test_aprende_de_lo_que_se_corrige(self):
+        self._guardar(self._subir().json(), **{
+            'LUBINA': {'name': 'Pescado blanco'}, 'PAN CENTENO 51 %': {'incluir': False}})
+        otra = {l['texto']: l for l in self._subir().json()['lineas']}
+        self.assertEqual(otra['LUBINA']['name'], 'Pescado blanco')
+        self.assertFalse(otra['PAN CENTENO 51 %']['incluir'])
+        self.assertEqual(NombreDeTicket.objects.filter(group=self.mi_grupo).count(), 7)
+
+    def test_no_repite_lo_tachado_en_la_lista_y_tacha_lo_que_faltaba(self):
+        DailyPlan.objects.create(group=self.mi_grupo, date='2026-01-07', meal=self.mi_receta, target_servings=2)
+        lista = self.client.post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-05', 'end_date': '2026-01-11', 'group': self.mi_grupo.id}, format='json').json()
+        leche = self.client.post('/api/shopping-list-items/', {
+            'shopping_list': lista['id'], 'name': 'Leche semidesnatada', 'quantity': 2, 'unit': 'litros'}, format='json').json()
+        self.client.patch(f"/api/shopping-list-items/{leche['id']}/", {'is_purchased': True}, format='json')
+
+        leido = self._subir().json()
+        self.assertEqual([l['texto'] for l in leido['lineas'] if l['ya_estaba']], ['LECHE SEMI'])
+        self.assertEqual(self._guardar(leido).json(), {'guardados': 5, 'ya_estaban': 1})
+        self.assertEqual(PantryItem.objects.get(clave='leche semidesnatada').quantity, 2000)
+        self.assertTrue(ShoppingListItem.objects.get(name='Garbanzos').is_purchased)
+
+    def test_no_se_mete_en_el_almacen_de_otro_grupo(self):
+        self.assertEqual(self._subir(group=self.grupo_ajeno.id).status_code, status.HTTP_400_BAD_REQUEST)
+        leido = self._subir().json()
+        respuesta = self.client.post('/api/pantry/save_ticket/', {**leido, 'group': self.grupo_ajeno.id}, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_un_fichero_que_no_vale_da_un_mensaje_que_se_entiende(self):
+        respuesta = self.client.post('/api/pantry/ticket/', {
+            'group': self.mi_grupo.id, 'file': SimpleUploadedFile('foto.pdf', b'hola')})
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('PDF', respuesta.json()['error'])
+        self.assertIn('Falta', self.client.post('/api/pantry/ticket/', {'group': self.mi_grupo.id}).json()['error'])

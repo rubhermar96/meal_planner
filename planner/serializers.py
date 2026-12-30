@@ -1,7 +1,10 @@
 from rest_framework import serializers
 from .compra import elegir_productos, sincronizar_lista
-from .models import DailyPlan, ShoppingList, ShoppingListItem
+from . import almacen
+from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem
+from recipes.categorias import CATEGORIAS
 from recipes.serializers import MealSerializer
+from recipes.texto import clave
 from django.db.models import Q
 
 
@@ -43,7 +46,8 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
 
     class Meta:
         model = DailyPlan
-        fields = ['id', 'date', 'group', 'meal', 'meal_details', 'target_servings', 'meal_slot', 'is_eating_out', 'custom_name']
+        fields = ['id', 'date', 'group', 'meal', 'meal_details', 'target_servings', 'meal_slot', 'is_eating_out', 'custom_name', 'cooked']
+        read_only_fields = ['cooked']   # Tiene su propia acción: mueve el almacén
         extra_kwargs = {
             'meal': {'required': False, 'allow_null': True}
         }
@@ -69,6 +73,18 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
                 )
 
         return data
+
+    # Si cambia algo de esto, lo que se descontó del almacén ya no vale.
+    CAMBIAN_LO_COCINADO = ('meal', 'target_servings', 'date')
+
+    def update(self, instance, validated_data):
+        cambia = any(
+            c in validated_data and validated_data[c] != getattr(instance, c)
+            for c in self.CAMBIAN_LO_COCINADO
+        )
+        if cambia and instance.cooked is not None:
+            almacen.descocinar(instance)
+        return super().update(instance, validated_data)
 
 
 def resumen_de_producto(producto):
@@ -204,6 +220,54 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         return sincronizar_lista(
             validated_data['group'], validated_data['start_date'], validated_data['end_date']
         )
+
+
+class PantryItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    """Algo que hay en casa."""
+    # Hasta cuándo conviene gastarlo: lo que se haya dicho o, si no, a ojo.
+    gastar_antes = serializers.SerializerMethodField()
+    corre_prisa = serializers.SerializerMethodField()
+
+    user_scoped_fields = {'group': lambda qs, user: qs.filter(members=user)}
+
+    class Meta:
+        model = PantryItem
+        fields = ['id', 'group', 'name', 'category', 'quantity', 'unit', 'is_staple', 'available',
+                  'bought_on', 'use_by', 'gastar_antes', 'corre_prisa']
+
+    def get_gastar_antes(self, obj):
+        return almacen.gastar_antes_de(obj)
+
+    def get_corre_prisa(self, obj):
+        return almacen.corre_prisa(obj)
+
+    def validate_name(self, valor):
+        if not clave(valor):
+            raise serializers.ValidationError("Escribe qué es.")
+        repetido = self.instance and (
+            PantryItem.objects.filter(group=self.instance.group, clave=clave(valor))
+            .exclude(pk=self.instance.pk).exists()
+        )
+        if repetido:
+            raise serializers.ValidationError("Ya hay otra línea con ese nombre.")
+        return valor
+
+
+class LineaDeTicketSerializer(serializers.Serializer):
+    """Una línea del ticket, tal como ha quedado después de revisarla."""
+    texto = serializers.CharField(max_length=200)
+    name = serializers.CharField(max_length=100)
+    category = serializers.ChoiceField(choices=CATEGORIAS)
+    quantity = serializers.FloatField(min_value=0)
+    unit = serializers.CharField(max_length=20)
+    incluir = serializers.BooleanField()
+
+
+class TicketRevisadoSerializer(serializers.Serializer):
+    fecha = serializers.DateField()
+    total = serializers.DecimalField(max_digits=8, decimal_places=2)
+    huella = serializers.RegexField(r'^[0-9a-f]{64}$')
+    lineas = LineaDeTicketSerializer(many=True, allow_empty=False, max_length=300)
 
 
 class ListaCompartidaSerializer(serializers.ModelSerializer):

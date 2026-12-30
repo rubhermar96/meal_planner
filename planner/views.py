@@ -12,14 +12,17 @@ from precios.catalogo import buscar as buscar_en_catalogo, candidatos
 from precios.models import Producto
 from precios.servicio import recordar_producto
 from recipes.servicio import obtener_ingrediente
+from recipes.texto import clave
 from users.models import PlanningGroup
-from . import semana
-from .models import DailyPlan, ShoppingList, ShoppingListItem
+from . import almacen, compra, semana, ticket
+from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem, Ticket
 from .serializers import (
     DailyPlanSerializer,
     ListaCompartidaSerializer,
+    PantryItemSerializer,
     ShoppingListSerializer,
     ShoppingListItemSerializer,
+    TicketRevisadoSerializer,
     resumen_de_producto,
 )
 
@@ -30,6 +33,17 @@ def _fecha(datos, campo):
         return date.fromisoformat(datos[campo])
     except (KeyError, TypeError, ValueError):
         raise ValidationError({"error": f"Indica {campo} con formato AAAA-MM-DD."})
+
+
+def _grupo_de(request, datos):
+    """El grupo indicado, si quien pregunta es miembro; si no, un 400."""
+    try:
+        grupo = PlanningGroup.objects.filter(pk=datos.get('group'), members=request.user).first()
+    except (TypeError, ValueError):
+        grupo = None
+    if grupo is None:
+        raise ValidationError({"group": ["Selecciona un grupo al que pertenezcas."]})
+    return grupo
 
 
 class DailyPlanViewSet(viewsets.ModelViewSet):
@@ -59,15 +73,35 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         return queryset
 
     def _grupo(self, datos):
-        try:
-            grupo = PlanningGroup.objects.filter(
-                pk=datos.get('group'), members=self.request.user
-            ).first()
-        except (TypeError, ValueError):
-            grupo = None
-        if grupo is None:
-            raise ValidationError({"group": ["Selecciona un grupo al que pertenezcas."]})
-        return grupo
+        return _grupo_de(self.request, datos)
+
+    def list(self, request, *args, **kwargs):
+        # Antes de enseñar la semana, lo de días pasados se da por cocinado.
+        if request.query_params.get('group'):
+            almacen.poner_al_dia(self._grupo(request.query_params))
+        return super().list(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        # Si se quita es que no se hizo: lo que se descontó vuelve.
+        if instance.consumed:
+            almacen.descocinar(instance)
+        instance.delete()
+
+    @action(detail=True, methods=['post'])
+    def cook(self, request, pk=None):
+        """
+        Marca un plato como hecho (y descuenta los ingredientes), como no hecho
+        (y los devuelve) o como pendiente, con cooked: true, false o null.
+        """
+        plan = self.get_object()
+        hecho = request.data.get('cooked')
+        if hecho not in (True, False, None):
+            raise ValidationError({"cooked": ["Tiene que ser true, false o null."]})
+        if hecho:
+            almacen.cocinar(plan)
+        else:
+            almacen.descocinar(plan, cocinado=hecho)
+        return Response({**self.get_serializer(plan).data, 'consumed': plan.consumed})
 
     def _creados(self, planes):
         """
@@ -113,8 +147,10 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         ids = request.data.get('ids')
         if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
             raise ValidationError({"ids": ["Tiene que ser una lista de identificadores."]})
-        borrados, _ = self.get_queryset().filter(pk__in=ids).delete()
-        return Response({"borrados": borrados})
+        planes = list(self.get_queryset().filter(pk__in=ids))
+        for plan in planes:
+            self.perform_destroy(plan)
+        return Response({"borrados": len(planes)})
 
     @action(detail=False, methods=['post'])
     def copy_week(self, request):
@@ -273,6 +309,22 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
         ingrediente = obtener_ingrediente(self.request.user, serializer.validated_data['name'])
         serializer.save(is_custom=True, category=ingrediente.category)
 
+    def perform_update(self, serializer):
+        """
+        Tachar algo lo mete en el almacén; decir que ya se tiene, también. Y al
+        revés cuando se deshace.
+        """
+        antes = (serializer.instance.is_purchased, serializer.instance.at_home)
+        item = serializer.save()
+        if item.is_purchased and not antes[0]:
+            compra.comprar(item)
+        elif antes[0] and not item.is_purchased:
+            compra.devolver(item)
+        elif item.at_home and not antes[1]:
+            compra.ya_lo_tengo(item)
+        elif antes[1] and not item.at_home:
+            compra.devolver(item, de_verdad_no_hay=True)
+
     @action(detail=True, methods=['get'])
     def productos(self, request, pk=None):
         """
@@ -290,11 +342,11 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
 
         resultado = []
         for producto in productos:
-            compra = producto.compra_para(item.quantity, item.unit)
+            precio = producto.compra_para(item.quantity, item.unit, item.name)
             resultado.append({
                 **resumen_de_producto(producto),
-                'paquetes': compra.paquetes if compra else None,
-                'coste': compra.coste if compra else None,
+                'paquetes': precio.paquetes if precio else None,
+                'coste': precio.coste if precio else None,
             })
         return Response({
             'results': resultado,
@@ -321,6 +373,87 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
             recordar_producto(item.shopping_list.group, item.name, producto)
 
         return Response(self.get_serializer(item).data)
+
+
+class PantryViewSet(viewsets.ModelViewSet):
+    """Lo que hay en casa. Las reglas de qué entra y qué sale están en almacen.py."""
+    queryset = PantryItem.objects.all()
+    serializer_class = PantryItemSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset().filter(group__members=self.request.user)
+        if self.request.query_params.get('group'):
+            queryset = queryset.filter(group_id=self.request.query_params['group'])
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        almacen.poner_al_dia(_grupo_de(request, request.query_params))
+        return super().list(request, *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        """Añade; si ya había de eso, lo suma."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        # Como ingrediente, para que tenga el mismo nombre y pasillo que en las recetas.
+        ingrediente = obtener_ingrediente(request.user, datos['name'])
+        almacen.guardar(
+            datos['group'], ingrediente.name, datos.get('quantity'), datos.get('unit', ''),
+            datos.get('category') or ingrediente.category, comprado=datos.get('bought_on'),
+            gastar_antes=datos.get('use_by'),
+        )
+        item = PantryItem.objects.get(group=datos['group'], clave=clave(ingrediente.name))
+        return Response(self.get_serializer(item).data, status=status.HTTP_201_CREATED)
+
+    def perform_update(self, serializer):
+        item = serializer.save()
+        if item.is_staple and item.quantity is not None:
+            item.quantity, item.unit, item.use_by = None, '', None
+            item.save()
+        elif not item.is_staple and not item.available:
+            item.delete()      # "Se ha acabado"
+
+    @action(detail=False, methods=['get'])
+    def suggestions(self, request):
+        """Qué se puede cocinar con lo que hay, y qué falta para lo demás."""
+        grupo = _grupo_de(request, request.query_params)
+        almacen.poner_al_dia(grupo)
+        return Response(almacen.sugerencias(grupo))
+
+    @action(detail=False, methods=['post'])
+    def ticket(self, request):
+        """
+        Lee el PDF de un ticket y propone qué es cada línea. No guarda nada: eso
+        lo hace save_ticket, cuando alguien lo ha revisado.
+        """
+        grupo = _grupo_de(request, request.data)
+        fichero = request.FILES.get('file')
+        if fichero is None:
+            raise ValidationError({"error": "Falta el PDF del ticket."})
+        if fichero.size > ticket.MAXIMO_BYTES:
+            raise ValidationError({"error": "Ese fichero es demasiado grande para ser un ticket."})
+        try:
+            leido = ticket.leer(ticket.texto_del_pdf(fichero.read()))
+        except ticket.TicketIlegible as e:
+            raise ValidationError({"error": str(e)})
+
+        return Response({
+            'fecha': leido.fecha,
+            'total': leido.total,
+            'cuadra': leido.cuadra,
+            'huella': leido.huella,
+            'repetido': Ticket.objects.filter(group=grupo, huella=leido.huella).exists(),
+            'lineas': ticket.reconocer(leido, grupo),
+        })
+
+    @action(detail=False, methods=['post'])
+    def save_ticket(self, request):
+        """Guarda las líneas ya revisadas de un ticket."""
+        grupo = _grupo_de(request, request.data)
+        datos = TicketRevisadoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        entradas, repetidas = ticket.guardar(grupo, **datos.validated_data)
+        return Response({'guardados': entradas, 'ya_estaban': repetidas}, status=status.HTTP_201_CREATED)
 
 
 class ListaCompartidaView(generics.RetrieveAPIView):

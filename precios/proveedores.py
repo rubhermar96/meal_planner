@@ -3,7 +3,9 @@ De dónde salen los precios.
 
 Aviso importante sobre esto: Mercadona no publica una API para terceros. Lo que
 se usa aquí es el mismo servicio JSON que alimenta su tienda online, que está
-sin documentar y puede cambiar o dejar de responder sin previo aviso. Por eso:
+sin documentar y puede cambiar o dejar de responder sin previo aviso. Además, su
+robots.txt pide que los programas automáticos no entren en /api, así que conviene
+usarlo poco: para uso personal y sin programarlo. Por eso:
 
   - todo lo que se obtiene se guarda en nuestra base de datos (ver Producto),
   - los fallos no rompen nada: la aplicación sigue funcionando sin precios,

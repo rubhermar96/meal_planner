@@ -2,6 +2,7 @@ import { PlusIcon } from '@heroicons/react/24/outline';
 import { FRANJAS, franja } from '../../../utils/franjas';
 import { diaCorto, diaLargo, iso } from '../../../utils/fechas';
 import { nombreDelPlan } from '../hooks/useMenu';
+import { Hecho } from './Hecho';
 
 /**
  * La semana en el móvil: los siete días seguidos.
@@ -37,7 +38,10 @@ export const SemanaEnLista = ({ dias, planes, personasHabituales, onAbrir, onAny
                             className="flex min-h-11 w-full items-center py-1 text-left"
                         >
                             <span className="w-[74px] shrink-0 text-sm text-apagado">{franja(plan.meal_slot).nombre}</span>
-                            <span className="min-w-0 flex-1 font-medium break-words">{nombreDelPlan(plan)}</span>
+                            <span className={`min-w-0 flex-1 break-words ${plan.cooked ? 'text-apagado' : 'font-medium'}`}>
+                                {nombreDelPlan(plan)}
+                                {plan.cooked && <Hecho />}
+                            </span>
                             {plan.meal && plan.target_servings !== personasHabituales && (
                                 <span className="pl-1.5 text-[13px] whitespace-nowrap text-apagado">
                                     {plan.target_servings} pers.

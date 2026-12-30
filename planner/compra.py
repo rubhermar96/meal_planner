@@ -1,103 +1,27 @@
 """
-La lista de la compra, calculada a partir del menú.
+La lista de la compra: lo que pide el menú menos lo que ya hay en casa.
 
 La lista está siempre al día: se recalcula al abrirla. Por eso no se borra y se
 vuelve a crear, sino que se ajusta línea a línea. Rehacerla de cero perdía el
-producto elegido y lo que se había marcado como "ya lo tengo".
+producto elegido y lo que se había tachado.
 """
 
 from collections import namedtuple
+from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import F
+from django.utils import timezone
 
-from precios.catalogo import sugerir
+from precios.catalogo import donde_se_guarda, sugerir
 from precios.servicio import productos_habituales
-from recipes.categorias import CATEGORIA_POR_DEFECTO
+from recipes.medidas import AL_GUSTO, es_basico
 from recipes.texto import clave
-from recipes.units import normalize_unit
-from users.models import PlanningGroup
-from .models import DailyPlan, ShoppingList, ShoppingListItem
-
-Linea = namedtuple('Linea', 'nombre cantidad unidad extra categoria')
+from . import almacen
+from .models import PantryItem, ShoppingList, ShoppingListItem
 
 # Producto que se comprará en una línea y por cuánto. `sugerido` es verdadero
 # cuando no lo ha elegido nadie y es la aplicación la que lo propone.
 Eleccion = namedtuple('Eleccion', 'producto compra sugerido')
-
-AL_GUSTO = 'al gusto'
-
-# Se suman todas en gramos y mililitros: medio kilo y 200 gramos de arroz eran
-# dos líneas distintas en la misma lista.
-_BASE = {'kilogramos': ('gramos', 1000), 'litros': ('mililitros', 1000)}
-
-# Con estas basta saber que hace falta; no aportan una cantidad que sumar.
-_SIN_CANTIDAD = {AL_GUSTO, 'pizca'}
-
-_ABREVIATURA = {'gramos': 'g', 'mililitros': 'ml'}
-
-
-def _texto(cantidad, unidad):
-    numero = f'{round(cantidad, 2):g}'.replace('.', ',')
-    if unidad in _ABREVIATURA:
-        return f'{numero} {_ABREVIATURA[unidad]}'
-    if unidad == 'unidades':
-        unidad = 'unidad' if cantidad == 1 else 'unidades'
-    elif cantidad > 1 and unidad[-1:] in 'aeo':
-        unidad += 's'            # 2 cucharadas, 3 dientes
-    return f'{numero} {unidad}'
-
-
-def _resumir(por_unidad):
-    """
-    (cantidad, unidad, extra) de lo que hace falta de un ingrediente.
-
-    Manda lo que se pueda pesar o medir; lo demás se apunta aparte.
-    """
-    medibles = {u: c for u, c in por_unidad.items() if u not in _SIN_CANTIDAD and c > 0}
-    if not medibles:
-        return 0, AL_GUSTO, ''
-
-    orden = ('gramos', 'mililitros', 'unidades')
-    unidades = sorted(medibles, key=lambda u: (orden.index(u) if u in orden else len(orden), u))
-    principal, *resto = unidades
-    extra = ' y '.join(_texto(medibles[u], u) for u in resto)
-    return round(medibles[principal], 2), principal, extra[:100]
-
-
-def calcular_lineas(grupo, desde, hasta):
-    """{clave: Linea} con todo lo que piden las recetas de esos días."""
-    planes = (
-        DailyPlan.objects
-        .filter(group=grupo, date__range=[desde, hasta], is_eating_out=False, meal__isnull=False)
-        .select_related('meal')
-        .prefetch_related('meal__ingredients__ingredient')
-    )
-
-    acumulado = {}
-    for plan in planes:
-        proporcion = plan.target_servings / max(plan.meal.base_servings, 1)
-
-        for ingrediente_de_receta in plan.meal.ingredients.all():
-            ingrediente = ingrediente_de_receta.ingredient
-            unidad = normalize_unit(ingrediente_de_receta.unit)
-            unidad, factor = _BASE.get(unidad, (unidad, 1))
-
-            entrada = acumulado.setdefault(
-                clave(ingrediente.name), {'nombre': ingrediente.name, 'categoria': None, 'por_unidad': {}}
-            )
-            # Si a uno le falta el pasillo y a otro no, sirve el que lo tenga.
-            if entrada['categoria'] in (None, CATEGORIA_POR_DEFECTO):
-                entrada['categoria'] = ingrediente.category
-            entrada['por_unidad'][unidad] = (
-                entrada['por_unidad'].get(unidad, 0)
-                + ingrediente_de_receta.quantity * factor * proporcion
-            )
-
-    return {
-        c: Linea(e['nombre'], *_resumir(e['por_unidad']), e['categoria'])
-        for c, e in acumulado.items()
-    }
 
 
 def elegir_productos(items, grupo):
@@ -123,45 +47,109 @@ def elegir_productos(items, grupo):
 
         if producto is not None:
             elecciones[item.id] = Eleccion(
-                producto, producto.compra_para(item.quantity, item.unit), sugerido
+                producto, producto.compra_para(item.quantity, item.unit, item.name), sugerido
             )
     return elecciones
 
 
-def _hace_falta_mas(item, linea, habituales):
+# --- De la lista al almacén ------------------------------------------------
+
+@transaction.atomic
+def comprar(item):
+    """Lo tachado entra en casa: el envase entero, no solo lo que pide la receta."""
+    if item.stored_unit:
+        return
+    grupo = item.shopping_list.group
+    almacen.bloquear(grupo)
+
+    cantidad, unidad, pasillo = item.quantity, item.unit, item.category
+    eleccion = elegir_productos([item], grupo).get(item.id)
+    if eleccion and eleccion.compra and not es_basico(item.name):
+        cantidad, unidad = eleccion.producto.lo_que_trae(eleccion.compra.paquetes, item.unit)
+        pasillo = donde_se_guarda(eleccion.producto, pasillo)
+    _apuntar(item, almacen.guardar(grupo, item.name, cantidad, unidad, pasillo))
+
+
+@transaction.atomic
+def ya_lo_tengo(item):
     """
-    ¿Hay que volver a la tienda por algo que ya estaba comprado?
-
-    Solo si con lo comprado no llega: añadir 100 g de arroz a la semana no
-    destacha el paquete de un kilo.
+    Se da por hecho que hay lo justo para el menú. Es prudente: si hubiera más,
+    la próxima vez se vuelve a decir; si se supusiera un paquete entero, la
+    lista dejaría de avisar cuando ya no quedara.
     """
-    if item.unit != linea.unidad:
-        return False   # No son comparables: se respeta lo que marcó la persona
+    if item.stored_unit:
+        return
+    grupo = item.shopping_list.group
+    almacen.bloquear(grupo)
+    _apuntar(item, almacen.guardar(grupo, item.name, item.quantity, item.unit, item.category))
 
-    producto = item.producto_elegido or habituales.get(clave(item.name)) or sugerir(
-        item.name, item.category, item.quantity, item.unit
-    )
-    if producto is not None:
-        antes = producto.compra_para(item.quantity, item.unit)
-        ahora = producto.compra_para(linea.cantidad, linea.unidad)
-        if antes and ahora:
-            return ahora.paquetes > antes.paquetes
 
-    return linea.cantidad > item.quantity + 0.01
+@transaction.atomic
+def devolver(item, de_verdad_no_hay=False):
+    """
+    Deshace lo anterior. Con `de_verdad_no_hay` alguien ha mirado y no queda, así
+    que si constaba de antes también se quita.
+    """
+    grupo = item.shopping_list.group
+    almacen.bloquear(grupo)
+    if item.stored_unit:
+        almacen.sacar(grupo, item.name, item.stored_quantity, item.stored_unit)
+        _apuntar(item, (0, ''))
+    elif de_verdad_no_hay:
+        en_casa = PantryItem.objects.filter(group=grupo, clave=clave(item.name)).first()
+        if en_casa and en_casa.is_staple:
+            en_casa.available = False
+            en_casa.save(update_fields=['available'])
+        elif en_casa:
+            en_casa.delete()
+
+
+def _apuntar(item, entrada):
+    item.stored_quantity, item.stored_unit = entrada
+    item.save(update_fields=['stored_quantity', 'stored_unit'])
+
+
+# --- Poner la lista al día -------------------------------------------------
+
+def _ajustar(item, pide, falta):
+    """Deja la línea como toca. Devuelve si ha cambiado algo."""
+    if item.is_purchased:
+        # stored_unit vacío: se tachó antes de que hubiera almacén. Se respeta.
+        if not falta or not item.stored_unit:
+            return False
+        # Se compró y aun así no llega (se ha añadido otro plato): hay que volver.
+        item.is_purchased = False
+        item.stored_quantity, item.stored_unit = 0, ''
+
+    nuevo = {
+        'name': pide.nombre,
+        # Si hay una parte en casa, en la lista va solo lo que falta.
+        'quantity': falta if falta and pide.cantidad else pide.cantidad,
+        'unit': pide.unidad,
+        'extra_quantity': pide.extra,
+        'category': pide.categoria,
+        'at_home': not falta,
+        'is_purchased': item.is_purchased,
+    }
+    if not nuevo['at_home'] and item.at_home:
+        item.stored_quantity, item.stored_unit = 0, ''
+    if item.pk and all(getattr(item, k) == v for k, v in nuevo.items()):
+        return False
+    for k, v in nuevo.items():
+        setattr(item, k, v)
+    return True
 
 
 @transaction.atomic
 def sincronizar_lista(grupo, desde, hasta):
     """
-    La lista de esos días, puesta al día con el menú.
+    La lista de esos días, puesta al día con el menú y con lo que hay en casa.
 
-    Se respeta lo que ha decidido la gente: lo tachado, lo que ya hay en casa,
-    el producto elegido y lo añadido a mano.
+    Se respeta lo que ha decidido la gente: lo tachado, el producto elegido y lo
+    añadido a mano. Las semanas pasadas se dejan como quedaron.
     """
-    # Empezar escribiendo hace que dos personas que abren la lista a la vez pasen
-    # de una en una; si no, cada una crearía la suya. select_for_update no sirve:
-    # SQLite lo ignora.
-    PlanningGroup.objects.filter(pk=grupo.pk).update(name=F('name'))
+    almacen.bloquear(grupo)
+    hoy = timezone.localdate()
 
     lista = (
         ShoppingList.objects
@@ -171,36 +159,39 @@ def sincronizar_lista(grupo, desde, hasta):
     )
     if lista is None:
         lista = ShoppingList.objects.create(group=grupo, start_date=desde, end_date=hasta)
+    if hasta < hoy:
+        return lista
 
-    lineas = calcular_lineas(grupo, desde, hasta)
-    habituales = productos_habituales(grupo)
+    almacen.poner_al_dia(grupo)
+    existencias = almacen.Existencias.de(grupo)
+    if desde > hoy:
+        # Lo que se va a gastar antes de que llegue esa semana no cuenta para ella.
+        existencias.reservar(almacen.necesidades(grupo, hoy, desde - timedelta(days=1)))
 
-    for item in lista.items.filter(is_custom=False).select_related('producto_elegido__tipo'):
+    pedidos = almacen.necesidades(grupo, max(desde, hoy), hasta)
+    if desde <= hoy:
+        # Un básico que se ha acabado hay que comprarlo aunque no lo pida nadie.
+        for c, en_casa in existencias.items.items():
+            if en_casa.is_staple and not en_casa.available:
+                pedidos.setdefault(c, almacen.Necesidad(en_casa.name, en_casa.category, 0, AL_GUSTO, ''))
+
+    for item in lista.items.filter(is_custom=False):
         # pop y no get: si quedara una línea repetida de antes, la segunda sobra.
-        linea = lineas.pop(clave(item.name), None)
-        if linea is None:
-            item.delete()
+        pide = pedidos.get(clave(item.name))
+        if pide is None:
+            # Lo comprado se queda: es lo que se ha comprado, aunque ya esté comido.
+            if not item.is_purchased:
+                item.delete()
             continue
+        pedidos.pop(clave(item.name))
+        if _ajustar(item, pide, existencias.falta(clave(item.name), pide)):
+            item.save()
 
-        actual = Linea(item.name, item.quantity, item.unit, item.extra_quantity, item.category)
-        if actual == linea:
-            continue   # Lo normal: se abre la lista sin haber tocado el menú
-
-        if item.is_purchased and _hace_falta_mas(item, linea, habituales):
-            item.is_purchased = False
-        item.name, item.quantity, item.unit, item.extra_quantity, item.category = linea
-        item.save()
-
-    ShoppingListItem.objects.bulk_create([
-        ShoppingListItem(
-            shopping_list=lista,
-            name=linea.nombre,
-            quantity=linea.cantidad,
-            unit=linea.unidad,
-            extra_quantity=linea.extra,
-            category=linea.categoria,
-        )
-        for linea in lineas.values()
-    ])
+    nuevos = []
+    for c, pide in pedidos.items():
+        item = ShoppingListItem(shopping_list=lista)
+        _ajustar(item, pide, existencias.falta(c, pide))
+        nuevos.append(item)
+    ShoppingListItem.objects.bulk_create(nuevos)
 
     return lista

@@ -31,7 +31,7 @@ _SECCIONES = {
 
 # Lo que se come. El resto del catálogo (limpieza, higiene...) solo se propone
 # si no hay ningún alimento que encaje: es el caso del papel de cocina.
-_COMESTIBLE = (
+COMESTIBLE = (
     'Aceite', 'Agua', 'Aperitivos', 'Arroz', 'Azúcar', 'Bodega', 'Cacao', 'Carne', 'Cereales',
     'Charcutería', 'Congelados', 'Conservas', 'Fruta', 'Huevos', 'Marisco', 'Panadería',
     'Pizzas', 'Postres', 'Zumos',
@@ -47,10 +47,15 @@ _ESPECIALES = {'spray', 'codorniz', 'sobre', 'infantil', 'light', 'macho'}
 # nadie lo elija ("ternera" solo encontraría unos callos preparados).
 UMBRAL_SUGERENCIA = 8
 
-_Entrada = namedtuple('_Entrada', 'id nombre marca tipo subseccion ruta')
+_Entrada = namedtuple('_Entrada', 'id nombre marca tipo subseccion ruta inicios')
 
 _indice = {'version': None, 'entradas': []}
 _cerrojo = Lock()
+
+
+def _inicios(escritas):
+    """Con qué letras empiezan, para descartar de un vistazo lo que no se parece."""
+    return {p[:n] for p in escritas for n in (1, 2)}
 
 
 def _entradas(proveedor=Proveedor.MERCADONA):
@@ -77,6 +82,7 @@ def _entradas(proveedor=Proveedor.MERCADONA):
                     tipo=set(palabras(tipo)),
                     subseccion=set(palabras(ruta.partition('>')[2])),
                     ruta=ruta,
+                    inicios=_inicios(palabras(nombre)),
                 ))
             _indice.update(version=version, entradas=entradas)
         return _indice['entradas']
@@ -100,7 +106,7 @@ def _distancia(pedidas, entrada, categoria):
         puntos += 4
     if entrada.ruta.startswith('Congelados') and categoria != 'CONGELADOS':
         puntos += 3
-    if entrada.ruta and not entrada.ruta.startswith(_COMESTIBLE):
+    if entrada.ruta and not entrada.ruta.startswith(COMESTIBLE):
         puntos += 0 if categoria == CATEGORIA_POR_DEFECTO else 8
 
     sobran = [p for p in nombre if p not in pedidas and p not in _PRESCINDIBLES]
@@ -146,7 +152,7 @@ def candidatos(nombre, categoria=None, cantidad=None, unidad='', limite=12):
 
     def orden(par):
         producto, distancia = par
-        compra = producto.compra_para(cantidad or 0, unidad)
+        compra = producto.compra_para(cantidad or 0, unidad, nombre)
         coste = compra.coste if compra else float('inf')
         return (distancia // 3, coste + 1.5 * distancia)
 
@@ -189,10 +195,117 @@ def buscar(texto, limite=20):
     return [productos[i] for i in ids if i in productos]
 
 
+# Hablan del envase, no de lo que lleva dentro.
+_MEDIDAS_DE_TICKET = {'pack', 'gr', 'kg', 'ml', 'ud', 'g', 'l'}
+
+
+def _se_parecen(del_ticket, del_nombre):
+    """
+    El ticket recorta las palabras largas ("MOLID", "ALBAHAC") y abrevia otras
+    ("Q" por queso). Vale que una sea el principio de la otra.
+    """
+    if del_ticket == del_nombre:
+        return 1
+    corta, larga = sorted((del_ticket, del_nombre), key=len)
+    if larga.startswith(corta):
+        return 0.9 if len(corta) >= 4 else 0.4
+    return 0
+
+
+def parecido_de_ticket(texto, precio, a_peso=False):
+    """
+    El producto del catálogo al que se refiere una línea de ticket, o None.
+
+    La descripción sola engaña ("ARROZ LARGO" son varios); el precio desempata,
+    porque es el de la misma tienda. No tiene que coincidir: puede haber subido.
+    """
+    pedidas = [p for p in palabras(texto) if not p.isdigit() and p not in _MEDIDAS_DE_TICKET]
+    if not pedidas:
+        return None
+    peso = {p: min(len(p), 7) for p in pedidas}
+    maximo = sum(peso.values())
+
+    puntuados = []
+    empiezan = {p[:2] for p in pedidas}
+    for entrada in _entradas():
+        if not empiezan & entrada.inicios:
+            continue
+        puntos = sum(
+            peso[p] * max(_se_parecen(p, n) for n in entrada.nombre) for p in pedidas
+        ) / maximo
+        if puntos >= 0.6:
+            # Una infusión de cúrcuma no es cúrcuma, aunque lleve la palabra.
+            if not any(_se_parecen(p, entrada.nombre[0]) for p in pedidas):
+                puntos -= 0.15
+            sobran = [n for n in entrada.nombre
+                      if n not in _PRESCINDIBLES and not any(_se_parecen(p, n) for p in pedidas)]
+            puntuados.append((puntos - 0.04 * min(len(sobran), 5), entrada.id))
+    if not puntuados:
+        return None
+    puntuados.sort(reverse=True)
+
+    productos = Producto.objects.select_related('tipo').in_bulk([i for _, i in puntuados[:60]])
+
+    def nota(par):
+        puntos, id_ = par
+        producto = productos[id_]
+        suyo = producto.precio_referencia if a_peso else producto.precio
+        if suyo:
+            diferencia = abs(float(suyo) - precio) / max(precio, 0.01)
+            puntos += 0.3 if diferencia < 0.005 else 0.15 if diferencia < 0.12 else 0
+            if diferencia > 1:
+                puntos -= 0.3      # El doble o más: es otra cosa
+        return puntos
+
+    mejor = max((p for p in puntuados[:60] if p[1] in productos), key=nota)
+    return productos[mejor[1]] if nota(mejor) >= 0.75 else None
+
+
+def sirve_para(ingrediente, categoria, producto, nombre):
+    """
+    ¿Lo que se ha comprado es ese ingrediente? Los "garbanzos cocidos" valen para
+    "garbanzos", pero el "tomate frito" no es "tomate".
+    """
+    pedidas = _exigibles(ingrediente)
+    if not pedidas:
+        return False
+    if producto is None:
+        comprado = [p for p in palabras(nombre) if not p.isdigit() and p not in _PRESCINDIBLES]
+        return len(comprado) <= len(pedidas) + 1 and comprado[:len(pedidas)] == pedidas
+
+    ruta = producto.tipo.ruta if producto.tipo_id else ''
+    entrada = _Entrada(
+        id=producto.id, nombre=palabras(producto.nombre), marca=[],
+        tipo=set(palabras(producto.tipo.nombre)) if producto.tipo_id else set(),
+        subseccion=set(palabras(ruta.partition('>')[2])), ruta=ruta, inicios=set(),
+    )
+    distancia = _distancia(pedidas, entrada, categoria)
+    return distancia is not None and distancia < 4
+
+
 def categoria_por_catalogo(producto):
     """Pasillo de la lista al que corresponde la sección de un producto."""
     ruta = producto.tipo.ruta if producto.tipo_id else ''
-    for categoria, secciones in _SECCIONES.items():
-        if ruta.startswith(secciones):
-            return categoria
-    return CATEGORIA_POR_DEFECTO
+    if ruta.startswith('Congelados'):
+        return 'CONGELADOS'
+    # La sección más concreta: el queso está en "Charcutería y quesos".
+    encajan = [
+        (len(seccion), categoria)
+        for categoria, secciones in _SECCIONES.items()
+        for seccion in secciones if ruta.startswith(seccion)
+    ]
+    # max() se queda con la primera de las más largas, en el orden de _SECCIONES.
+    return max(encajan, key=lambda e: e[0])[1] if encajan else CATEGORIA_POR_DEFECTO
+
+
+def donde_se_guarda(producto, pasillo):
+    """
+    Pasillo con el que apuntar en casa lo comprado. Un salmón congelado o en lata
+    no hay que gastarlo en dos días, aunque en la receta sea pescado.
+    """
+    ruta = producto.tipo.ruta if producto.tipo_id else ''
+    if ruta.startswith('Congelados'):
+        return 'CONGELADOS'
+    if ruta.startswith('Conservas'):
+        return 'DESPENSA'
+    return pasillo

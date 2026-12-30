@@ -4,6 +4,7 @@ from users.models import PlanningGroup
 from recipes.models import Meal
 from recipes.categorias import CATEGORIAS, CATEGORIA_POR_DEFECTO, sugerir_categoria
 from recipes.units import normalize_unit
+from recipes.texto import clave
 import uuid
 
 class DailyPlan(models.Model):
@@ -36,6 +37,11 @@ class DailyPlan(models.Model):
     # CLAVE DEL PROYECTO:
     # Aquí definimos para cuántas personas es la comida ESTE día.
     # Esto permite recalcular ingredientes sin tocar la receta original.
+    # Vacío: aún no se sabe. Al pasar el día se da por hecho (ver almacen.py).
+    cooked = models.BooleanField(null=True, blank=True, verbose_name="Se ha cocinado")
+    # Lo que se descontó del almacén, para poder devolverlo tal cual.
+    consumed = models.JSONField(default=list, blank=True, editable=False)
+
     target_servings = models.PositiveIntegerField(
         default=4, validators=[MinValueValidator(1)], verbose_name="Raciones para este día",
     )
@@ -92,6 +98,10 @@ class ShoppingListItem(models.Model):
     is_purchased = models.BooleanField(default=False)
     # "Ya lo tengo en casa": no hace falta comprarlo esta semana.
     at_home = models.BooleanField(default=False)
+    # Lo que esta línea metió en el almacén al tacharla. Si se destacha hay que
+    # sacar justo eso, no lo que hubiera de antes.
+    stored_quantity = models.FloatField(default=0, editable=False)
+    stored_unit = models.CharField(max_length=20, blank=True, editable=False)
     # Se guarda en el propio item (y no se lee del ingrediente) porque los
     # productos añadidos a mano no vienen de ninguna receta.
     category = models.CharField(
@@ -122,3 +132,86 @@ class ShoppingListItem(models.Model):
     def __str__(self):
         status = "[X]" if self.is_purchased else "[ ]"
         return f"{status} {self.name} ({self.quantity} {self.unit})"
+
+
+class PantryItem(models.Model):
+    """
+    Algo que hay en casa: nevera, congelador o armario.
+
+    Se mantiene casi solo. Entra al tachar la compra o leer el ticket y sale al
+    cocinar; a mano solo hace falta corregir. Las reglas están en almacen.py.
+    """
+    group = models.ForeignKey(PlanningGroup, on_delete=models.CASCADE, related_name='pantry')
+    name = models.CharField(max_length=100)
+    # El nombre sin mayúsculas, acentos ni plurales: "Tomates" y "tomate" son uno.
+    clave = models.CharField(max_length=100, editable=False)
+    category = models.CharField(
+        max_length=20, choices=CATEGORIAS, default=CATEGORIA_POR_DEFECTO, verbose_name="Categoría",
+    )
+    # Sin cantidad: se sabe que hay, pero no cuánto.
+    quantity = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0)])
+    unit = models.CharField(max_length=20, blank=True)
+
+    # De la sal interesa si hay o no. Si se acaba no se borra: así vuelve sola a
+    # la lista de la compra.
+    is_staple = models.BooleanField(default=False, verbose_name="Básico")
+    available = models.BooleanField(default=True, verbose_name="Hay")
+
+    bought_on = models.DateField(null=True, blank=True)
+    use_by = models.DateField(null=True, blank=True, verbose_name="Gastar antes del")
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['group', 'clave'], name='una_linea_por_alimento_en_casa'),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.name = self.name.strip()
+        self.clave = clave(self.name)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class Ticket(models.Model):
+    """
+    Un ticket ya leído. Solo sirve para no meter dos veces la misma compra: el PDF
+    no se guarda.
+    """
+    group = models.ForeignKey(PlanningGroup, on_delete=models.CASCADE, related_name='tickets')
+    huella = models.CharField(max_length=64)
+    date = models.DateField()
+    total = models.DecimalField(max_digits=8, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['group', 'huella'], name='ticket_unico_por_grupo'),
+        ]
+
+    def __str__(self):
+        return f"Ticket del {self.date} ({self.total} €)"
+
+
+class NombreDeTicket(models.Model):
+    """
+    Qué es para este grupo cada abreviatura del ticket ("Q RALLADO FUNDIR").
+
+    Se aprende de lo que se corrige al revisar un ticket, para no tener que
+    corregirlo también en el siguiente.
+    """
+    group = models.ForeignKey(PlanningGroup, on_delete=models.CASCADE, related_name='+')
+    texto = models.CharField(max_length=100)
+    name = models.CharField(max_length=100)
+    # Lo que no se quiere llevar en el almacén: pasta de dientes, lejía...
+    ignorar = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['group', 'texto'], name='nombre_unico_por_texto_de_ticket'),
+        ]
+
+    def __str__(self):
+        return f"{self.texto} -> {self.name}"

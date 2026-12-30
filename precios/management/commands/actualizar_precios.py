@@ -1,12 +1,11 @@
 """
 Vuelca el catálogo del supermercado a la base de datos local.
 
-Pensada para una tarea periódica (cron / systemd timer), por ejemplo una vez al
-día de madrugada:
+    python manage.py actualizar_precios
 
-    0 4 * * *  cd /ruta/al/proyecto && venv/bin/python manage.py actualizar_precios
-
-No se ejecuta durante las peticiones: recorre todas las categorías y tarda.
+Pensada para lanzarla a mano de vez en cuando, no cada noche: el robots.txt de la
+tienda pide a los programas automáticos que no entren en /api. Hace unas 200
+peticiones y tarda unos minutos.
 """
 
 from django.core.management.base import BaseCommand, CommandError

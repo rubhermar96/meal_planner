@@ -13,12 +13,13 @@ from pathlib import Path
 
 from django.contrib.auth.models import User
 from django.db import connection
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from users.models import PlanningGroup
+from .medidas import convertir, duracion, es_basico
 from .models import Ingredient, Meal, RecipeIngredient
 
 
@@ -430,3 +431,34 @@ class RecetaEscritaAManoTests(APITestCase):
         for i in range(10):
             Meal.objects.create(name=f'B{i}', user=self.otro)
         self.assertEqual(consultas(), pocas)
+
+
+class MedidasTests(SimpleTestCase):
+    """De las medidas de cocina a algo que se pueda comparar."""
+
+    def test_conversiones(self):
+        casos = [
+            ('Cebolla', 2, 'unidades', 'gramos', 300),
+            ('cebollas', 450, 'gramos', 'unidades', 3),
+            ('Leche', 1, 'vaso', 'mililitros', 200),
+            ('Harina', 2, 'cucharada', 'gramos', 30),
+            ('Ajo', 3, 'diente', 'gramos', 15),
+            ('Arroz', 1, 'kg', 'g', 1000),
+            ('Harina', 1, 'unidades', 'gramos', None),
+            ('Zumo de limón', 1, 'unidades', 'gramos', None),
+            ('Sal', 1, 'chorrito', 'gramos', None),
+        ]
+        for nombre, cantidad, de, a, esperado in casos:
+            with self.subTest(nombre=nombre, de=de):
+                self.assertEqual(convertir(nombre, cantidad, de, a), esperado)
+
+    def test_basicos(self):
+        for nombre, esperado in [('Sal', True), ('Aceite de oliva', True), ('Pimienta negra', True),
+                                 ('Salmón', False), ('Pimiento', False), ('Caldo con sal', False)]:
+            with self.subTest(nombre=nombre):
+                self.assertEqual(es_basico(nombre), esperado)
+
+    def test_duracion(self):
+        self.assertEqual(duracion('Patatas', 'VERDURA'), 30)
+        self.assertEqual(duracion('Lechuga', 'VERDURA'), 7)
+        self.assertIsNone(duracion('Lentejas', 'DESPENSA'))

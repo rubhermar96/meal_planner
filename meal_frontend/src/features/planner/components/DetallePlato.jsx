@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom';
-import { ArrowPathRoundedSquareIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { ArrowPathRoundedSquareIcon, ArrowUturnLeftIcon, CheckIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Contador } from '../../../components/Contador';
 import { Segmentos } from '../../../components/Segmentos';
+import { iso } from '../../../utils/fechas';
 import { FRANJAS, franja } from '../../../utils/franjas';
 import { ElegirDia } from './ElegirDia';
 
 const fila = 'flex min-h-12 w-full items-center justify-between gap-3 text-left font-medium';
 
 /** Un plato que ya está en el menú: para cuántos, cuándo y qué hacer con él. */
-export const DetallePlato = ({ plan, dias, onPersonas, onMover, onRepetir, onCambiar, onQuitar }) => (
+export const DetallePlato = ({ plan, dias, onCocinar, onPersonas, onMover, onRepetir, onCambiar, onQuitar }) => (
     <>
         {plan.meal && (
             <>
@@ -20,6 +21,20 @@ export const DetallePlato = ({ plan, dias, onPersonas, onMover, onRepetir, onCam
                     Ver receta
                     <ChevronRightIcon className="size-5 text-apagado" />
                 </Link>
+                {/* Lo que aún no ha llegado no puede estar hecho */}
+                {plan.date <= iso(new Date()) && (
+                    <button type="button" onClick={() => onCocinar(!plan.cooked)} className={fila}>
+                        <span>
+                            {plan.cooked ? 'Al final no lo hicimos' : 'Ya lo hemos hecho'}
+                            <span className="nota block font-normal">
+                                {plan.cooked ? 'Devuelve los ingredientes al almacén' : 'Descuenta los ingredientes del almacén'}
+                            </span>
+                        </span>
+                        {plan.cooked
+                            ? <ArrowUturnLeftIcon className="size-5 shrink-0 text-apagado" />
+                            : <CheckIcon className="size-5 shrink-0 text-apagado" />}
+                    </button>
+                )}
             </>
         )}
 

@@ -4,13 +4,14 @@ import { Segmentos } from '../../../components/Segmentos';
 import { FRANJAS } from '../../../utils/franjas';
 import { haceCuanto } from '../../../utils/fechas';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { loQueFalta } from '../../pantry/textos';
 import { encaja, liso, ordenarParaFranja } from '../../recipes/orden';
 
 /**
  * Qué se come: una receta, algo escrito sin más o fuera de casa.
  * `onElegir` recibe lo que hay que guardar en el plan.
  */
-export const ElegirPlato = ({ franja, onFranja, recetas, historial, estaSemana, onElegir }) => {
+export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias, estaSemana, onElegir }) => {
     const { user } = useAuth();
     const [texto, setTexto] = useState('');
     const [guardando, setGuardando] = useState(false);
@@ -24,7 +25,7 @@ export const ElegirPlato = ({ franja, onFranja, recetas, historial, estaSemana, 
     const escrito = texto.trim();
     const libre = escrito.charAt(0).toUpperCase() + escrito.slice(1);
     const opciones = ordenarParaFranja(
-        (recetas ?? []).filter(r => encaja(r, texto)), { franja, historial, estaSemana }
+        (recetas ?? []).filter(r => encaja(r, texto)), { franja, historial, estaSemana, sugerencias }
     );
     const yaExiste = opciones.some(r => liso(r.name) === liso(escrito));
 
@@ -32,6 +33,7 @@ export const ElegirPlato = ({ franja, onFranja, recetas, historial, estaSemana, 
         receta.prep_minutes && `${receta.prep_minutes} min`,
         receta.owner_name !== user.username && `de ${receta.owner_name}`,
         estaSemana.has(receta.id) ? 'ya está esta semana' : haceCuanto(historial[receta.id]?.last),
+        loQueFalta(sugerencias[receta.id]),
     ].filter(Boolean).join(' · ');
 
     return (

@@ -8,6 +8,7 @@ from planner.views import (
     DailyPlanViewSet,
     ShoppingListViewSet,
     ShoppingListItemViewSet,
+    PantryViewSet,
     ListaCompartidaView,
 )
 from precios.views import EquivalenciaViewSet, buscar as buscar_precios, tipos as tipos_producto
@@ -29,6 +30,7 @@ router.register(r'ingredients', IngredientViewSet)
 router.register(r'plans', DailyPlanViewSet)
 router.register(r'shopping-lists', ShoppingListViewSet)
 router.register(r'shopping-list-items', ShoppingListItemViewSet)
+router.register(r'pantry', PantryViewSet)
 router.register(r'users', UserViewSet, basename='user')
 router.register(r'groups', PlanningGroupViewSet, basename='planninggroup')
 router.register(r'invitations', GroupInvitationViewSet, basename='invitation')

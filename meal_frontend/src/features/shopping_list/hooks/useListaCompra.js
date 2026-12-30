@@ -87,11 +87,17 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
 
     const yaLoTengo = async (item) => {
         if (await marcar(item, { at_home: true })) {
-            toast.hecho(`${item.name}: ya en casa`, () => marcar(item, { at_home: false }));
+            toast.hecho(`${item.name}: ya en casa`, async () => {
+                await marcar(item, { at_home: false });
+                await cargar();
+            });
         }
     };
 
-    const devolver = (item) => marcar(item, { at_home: false });
+    /** No quedaba: se quita del almacén, así que puede hacer falta más cantidad. */
+    const devolver = async (item) => {
+        if (await marcar(item, { at_home: false })) await cargar();
+    };
 
     const anyadir = async (texto) => {
         const leido = leerIngrediente(texto);

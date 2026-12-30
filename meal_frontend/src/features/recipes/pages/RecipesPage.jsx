@@ -16,7 +16,7 @@ import { useRecetario } from '../useRecetario';
 export const RecipesPage = () => {
     const { user, activeGroup } = useAuth();
     const toast = useToast();
-    const { recetas, setRecetas, historial, cargar } = useRecetario(activeGroup?.id);
+    const { recetas, setRecetas, historial, sugerencias, cargar } = useRecetario(activeGroup?.id);
 
     const [busqueda, setBusqueda] = useState('');
     const [filtro, setFiltro] = useState('todas');
@@ -76,7 +76,7 @@ export const RecipesPage = () => {
                 </>
             }
             hoja={receta && (
-                <FichaReceta receta={receta} personas={activeGroup?.default_servings ?? receta.base_servings} franjaHabitual={franjaHabitual} onCerrar={cerrar} />
+                <FichaReceta receta={receta} personas={activeGroup?.default_servings ?? receta.base_servings} franjaHabitual={franjaHabitual} faltan={sugerencias[abierta]?.missing} onCerrar={cerrar} />
             )}
             claveHoja={abierta}
             onCerrarHoja={cerrar}

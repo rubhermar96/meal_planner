@@ -76,6 +76,7 @@ export const PlannerPage = () => {
                     onFranja={(slot) => setHoja({ ...hoja, franja: slot, planId: undefined })}
                     recetas={recetario.recetas}
                     historial={recetario.historial}
+                    sugerencias={recetario.sugerencias}
                     estaSemana={estaSemana}
                     onElegir={elegir}
                 />
@@ -88,6 +89,7 @@ export const PlannerPage = () => {
                 <DetallePlato
                     plan={plan}
                     dias={dias}
+                    onCocinar={async (hecho) => { if (await menu.cocinar(plan, hecho)) cerrar(); }}
                     onPersonas={(n) => menu.cambiarPersonas(plan, n)}
                     onMover={async (fecha, slot) => {
                         const bien = await menu.mover(plan, parseISO(fecha), fecha, slot);

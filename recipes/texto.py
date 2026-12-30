@@ -10,13 +10,15 @@ import unicodedata
 
 _VACIAS = {'de', 'del', 'la', 'el', 'los', 'las', 'y', 'con', 'en', 'al', 'a', 'para', 'un', 'una'}
 
-# Plurales que no se resuelven quitando la terminación.
+# Lo que no se resuelve quitando la terminación.
 _IRREGULARES = {
     'nueces': 'nuez', 'arroces': 'arroz', 'peces': 'pez', 'raices': 'raiz',
     # El catálogo los llama en italiano.
     'espagueti': 'spaghetti', 'espaguetis': 'spaghetti', 'espaghetti': 'spaghetti',
     'espaghetis': 'spaghetti', 'espaguettis': 'spaghetti', 'spaguetti': 'spaghetti',
     'beicon': 'bacon',
+    # Lo mismo con dos nombres.
+    'banana': 'platano', 'bananas': 'platano',
 }
 
 

@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { BookOpenIcon, CalendarIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxIcon, BookOpenIcon, CalendarIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
 import { SemanaProvider } from '../context/SemanaProvider';
 import { EnlaceCasa } from './EnlaceCasa';
 
@@ -7,6 +7,7 @@ const SECCIONES = [
     { a: '/', nombre: 'Semana', Icono: CalendarIcon, end: true },
     { a: '/recipes', nombre: 'Recetas', Icono: BookOpenIcon },
     { a: '/shopping-list', nombre: 'Compra', Icono: ShoppingBagIcon },
+    { a: '/pantry', nombre: 'Almacén', Icono: ArchiveBoxIcon },
 ];
 
 const claseArriba = ({ isActive }) =>

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../../../api/axios';
+import { Casilla } from '../../../components/Casilla';
 import { agruparPorCategoria } from '../../../utils/categorias';
 import { rango } from '../../../utils/fechas';
-import { Casilla } from '../components/ListaCompra';
 import { detalleDeLinea, euros } from '../resumen';
 
 const leerTachados = (clave) => {

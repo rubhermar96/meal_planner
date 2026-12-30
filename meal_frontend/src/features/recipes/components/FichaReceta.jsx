@@ -7,7 +7,7 @@ import { Ingredientes } from './Ingredientes';
 import { PlanificarReceta } from './PlanificarReceta';
 
 /** Vistazo rápido a una receta desde el listado, y ponerla en la semana. */
-export const FichaReceta = ({ receta, personas, franjaHabitual, onCerrar }) => {
+export const FichaReceta = ({ receta, personas, franjaHabitual, faltan, onCerrar, onAnyadida }) => {
     const esEscritorio = useEsEscritorio();
     const [franja, setFranja] = useState(franjaHabitual ?? 'LUNCH');
 
@@ -17,7 +17,7 @@ export const FichaReceta = ({ receta, personas, franjaHabitual, onCerrar }) => {
             sub={[receta.prep_minutes && `${receta.prep_minutes} min`, `ingredientes para ${personas}`].filter(Boolean).join(' · ')}
             onCerrar={onCerrar}
         >
-            <Ingredientes receta={receta} personas={personas} />
+            <Ingredientes receta={receta} personas={personas} faltan={faltan} />
             <Link
                 to={`/recipes/${receta.id}?personas=${personas}`}
                 className="flex min-h-12 items-center justify-between border-t font-medium"
@@ -32,7 +32,7 @@ export const FichaReceta = ({ receta, personas, franjaHabitual, onCerrar }) => {
                     franja={franja}
                     onFranja={setFranja}
                     // En el móvil la hoja taparía el aviso con el "Deshacer".
-                    onAnyadida={esEscritorio ? undefined : onCerrar}
+                    onAnyadida={() => { onAnyadida?.(); if (!esEscritorio) onCerrar(); }}
                 />
             </div>
         </Hoja>

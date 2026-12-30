@@ -39,6 +39,16 @@ test('a igualdad, favoritas primero y luego lo que hace más que no se come', ()
         ordenarParaFranja(recetas, { franja: 'LUNCH', historial, estaSemana: new Set() }).map(r => r.id), [3, 2, 1]);
 });
 
+test('lo que se puede hacer con lo que hay en casa va antes', () => {
+    const recetas = [receta(1, 'A'), receta(2, 'B'), receta(3, 'C'), receta(4, 'D', { is_favorite: true })];
+    const sugerencias = {
+        1: { missing: ['x'], soon: ['y'] }, 2: { missing: [], soon: [] }, 3: { missing: [], soon: ['y'] },
+    };
+    assert.deepEqual(
+        ordenarParaFranja(recetas, { franja: 'DINNER', historial: {}, estaSemana: new Set(), sugerencias }).map(r => r.id),
+        [3, 2, 4, 1]);
+});
+
 test('se busca por nombre o ingrediente, sin acentos', () => {
     const crema = receta(1, 'Crema de calabacín', { ingredients: [{ ingredient_name: 'Puré de patata' }] });
     for (const q of ['CALABACIN', 'pure', '  ', 'calabacín']) assert.ok(encaja(crema, q), q);

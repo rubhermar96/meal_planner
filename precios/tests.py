@@ -79,9 +79,24 @@ class CompraTests(APITestCase):
         self.assertEqual(self._producto(tamano=0.1).compra_para(300, 'gramos').paquetes, 3)
 
     def test_si_no_se_puede_convertir_se_supone_que_basta_con_uno(self):
-        for cantidad, unidad in [(2, 'cucharada'), (3, 'unidades'), (0, 'al gusto')]:
+        # Nadie sabe cuánto pesa "una unidad" de harina.
+        harina = self._producto(nombre='Harina de trigo')
+        for cantidad, unidad in [(3, 'unidades'), (0, 'al gusto'), (2, 'chorritos')]:
             with self.subTest(unidad=unidad):
-                self.assertEqual(self._producto().compra_para(cantidad, unidad), (1, 4.60, False))
+                self.assertEqual(harina.compra_para(cantidad, unidad), (1, 4.60, False))
+
+    def test_de_una_malla_de_kilo_salen_varias_cebollas(self):
+        malla = self._producto(nombre='Cebollas', envase='Malla', tamano=1.0)
+        self.assertEqual(malla.compra_para(4, 'unidades'), (1, 4.60, True))     # 600 g
+        self.assertEqual(malla.compra_para(10, 'unidades'), (2, 9.20, True))    # 1,5 kg
+
+    def test_lo_que_entra_en_casa_es_el_envase_entero(self):
+        self.assertEqual(self._producto().lo_que_trae(2), (1200, 'gramos'))
+        huevos = self._producto(unidad_referencia='dc', tamano=12)
+        self.assertEqual(huevos.lo_que_trae(1), (12, 'unidades'))
+        yogures = self._producto(tamano=0.72, unidades_pack=6, envase='Pack-6')
+        self.assertEqual(yogures.lo_que_trae(1, 'unidades'), (6, 'unidades'))
+        self.assertEqual(yogures.lo_que_trae(1, 'gramos'), (720, 'gramos'))
 
     def test_sin_precio_no_se_inventa_un_cero(self):
         self.assertIsNone(self._producto(precio=None).compra_para(200, 'gramos'))
@@ -96,7 +111,7 @@ class CompraTests(APITestCase):
         def pieza(ruta):
             tipo = TipoProducto.objects.create(
                 proveedor=Proveedor.MERCADONA, id_externo=ruta, nombre='X', ruta=ruta)
-            return self._producto(tamano=0.24, envase='Pieza', tipo=tipo)
+            return self._producto(nombre='Bacón', tamano=0.24, envase='Pieza', tipo=tipo)
 
         self.assertEqual(pieza('Fruta y verdura > Fruta').compra_para(2, 'unidades').paquetes, 2)
         # "4 unidades" de bacon son lonchas, no cuatro piezas de 270 g.

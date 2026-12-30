@@ -9,6 +9,8 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { HomePage } from './features/home/pages/HomePage';
+import { PantryPage } from './features/pantry/pages/PantryPage';
+import { TicketPage } from './features/pantry/pages/TicketPage';
 import { PlannerPage } from './features/planner/pages/PlannerPage';
 import { RecipeDetailPage } from './features/recipes/pages/RecipeDetailPage';
 import { RecipeFormPage } from './features/recipes/pages/RecipeFormPage';
@@ -47,11 +49,12 @@ export default function App() {
                   <Route path="recipes/edit/:id" element={<RecipeFormPage key="editar" />} />
                   <Route path="recipes/:id" element={<RecipeDetailPage />} />
                   <Route path="shopping-list" element={<ShoppingListPage />} />
+                  <Route path="pantry" element={<PantryPage />} />
+                  <Route path="pantry/ticket" element={<TicketPage />} />
                   <Route path="home" element={<HomePage />} />
                   {/* Direcciones de antes del rediseño, por si alguien las guardó */}
                   <Route path="groups" element={<Navigate to="/home" replace />} />
                   <Route path="profile" element={<Navigate to="/home" replace />} />
-                  <Route path="pantry" element={<Navigate to="/shopping-list" replace />} />
                 </Route>
               </Route>
 
