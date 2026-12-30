@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import api from '../../../api/axios';
-import { Plegable } from '../../../components/Plegable';
 import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { Seccion } from './Seccion';
 
-/** Cambiar de casa o crear otra: la de los padres, el piso de estudiantes... */
+/** Crear la casa si no se está en ninguna, o cambiar entre las que haya. */
 export const OtrasCasas = () => {
     const { grupos, activeGroup, selectGroup, recargarGrupos } = useAuth();
     const toast = useToast();
@@ -30,28 +29,25 @@ export const OtrasCasas = () => {
     };
 
     const otras = grupos.filter(g => g.id !== activeGroup?.id);
-    const formulario = (
-        <form onSubmit={crear} className="flex gap-2">
-            <label className="min-w-0 flex-1">
-                <span className="sr-only">Nombre de la casa nueva</span>
-                <input value={nombre} onChange={e => setNombre(e.target.value)} required maxLength={100} placeholder="Nombre" autoComplete="off" className="campo" />
-            </label>
-            <button type="submit" disabled={creando || !nombre.trim()} className="boton min-h-11">Crear</button>
-        </form>
-    );
-
     if (!activeGroup && otras.length === 0) {
         return (
             <Seccion titulo="Crea tu casa">
                 <p className="nota mb-3">Es donde se guardan el menú y la compra. Puedes invitar a quien viva contigo.</p>
-                {formulario}
+                <form onSubmit={crear} className="flex gap-2">
+                    <label className="min-w-0 flex-1">
+                        <span className="sr-only">Nombre de la casa nueva</span>
+                        <input value={nombre} onChange={e => setNombre(e.target.value)} required maxLength={100} placeholder="Nombre" autoComplete="off" className="campo" />
+                    </label>
+                    <button type="submit" disabled={creando || !nombre.trim()} className="boton min-h-11">Crear</button>
+                </form>
             </Seccion>
         );
     }
 
+    if (otras.length === 0) return null;
+
     return (
-        <section className="border-t py-2.5">
-            {otras.length > 0 && <h2 className="pt-2.5 font-semibold">Otras casas</h2>}
+        <Seccion titulo="Otras casas">
             <ul className="divide-y">
                 {otras.map(g => (
                     <li key={g.id} className="flex min-h-12 items-center justify-between gap-3">
@@ -60,7 +56,6 @@ export const OtrasCasas = () => {
                     </li>
                 ))}
             </ul>
-            <Plegable titulo="Crear otra casa" nota="Con su propio menú y su compra: la de los padres, la de la playa…">{formulario}</Plegable>
-        </section>
+        </Seccion>
     );
 };

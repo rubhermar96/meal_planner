@@ -19,7 +19,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from users.models import PlanningGroup
-from .medidas import convertir, duracion, es_basico
+from .medidas import a_gramos, convertir, duracion, es_basico
 from .models import Ingredient, Meal, RecipeIngredient
 
 
@@ -434,6 +434,17 @@ class RecetaEscritaAManoTests(APITestCase):
 
 
 class MedidasTests(SimpleTestCase):
+    def test_los_gramos_que_se_comen(self):
+        for nombre, cantidad, unidad, esperado in [
+            ('Arroz', 200, 'gramos', 200), ('Patatas', 1, 'kilogramos', 900), ('Huevos', 2, 'unidades', 105.6),
+            ('Plátano', 1, 'unidades', 97.5), ('Aceite de oliva', 1, 'cucharada', 13.8), ('Aceite de oliva', 10, 'gramos', 10),
+            ('Gambas', 100, 'gramos', 60), ('Gambas peladas', 100, 'gramos', 100),
+        ]:
+            with self.subTest(nombre=nombre, unidad=unidad):
+                self.assertAlmostEqual(a_gramos(nombre, cantidad, unidad), esperado)
+        self.assertIsNone(a_gramos('Atún', 2, 'lata'))
+        self.assertIsNone(a_gramos('Pizza', 1, 'unidades'))
+
     """De las medidas de cocina a algo que se pueda comparar."""
 
     def test_conversiones(self):

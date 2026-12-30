@@ -9,7 +9,7 @@ import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { haceCuanto } from '../../../utils/fechas';
 import { useAuth } from '../../auth/hooks/useAuth';
-import { costePorPersona, masBaratas } from '../coste';
+import { porPersona } from '../coste';
 import { encaja } from '../orden';
 import { useCostes } from '../useCostes';
 import { useRecetario } from '../useRecetario';
@@ -48,17 +48,15 @@ export const RecipesPage = () => {
         ['favoritas', 'Favoritas', r => r.is_favorite],
         // Solo tiene sentido si hay recetas de alguien más.
         ...(todas.some(r => !esMia(r)) ? [['mias', 'Mías', esMia]] : []),
-        ...(Object.keys(costes).length ? [['baratas', 'Más baratas', () => true]] : []),
     ];
     const cumple = (filtros.find(([clave]) => clave === filtro) ?? filtros[0])[2];
-    const encontradas = todas.filter(r => cumple(r) && encaja(r, busqueda));
-    const visibles = filtro === 'baratas' ? masBaratas(encontradas, costes) : encontradas;
+    const visibles = todas.filter(r => cumple(r) && encaja(r, busqueda));
 
     const detalle = (r) => [
         r.prep_minutes && `${r.prep_minutes} min`,
         !esMia(r) && `de ${r.owner_name}`,
         haceCuanto(historial[r.id]?.last),
-        costePorPersona(costes[r.id]),
+        porPersona(costes[r.id]),
     ].filter(Boolean).join(' · ');
 
     return (

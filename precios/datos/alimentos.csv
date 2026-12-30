@@ -1,0 +1,887 @@
+nombre;ciqual;alimento;kcal;proteinas;hidratos;azucares;grasas;saturadas;fibra
+aceite;17270;Olive oil, extra virgin;900;0;0;0;99.9;15.2;0
+aceite coco;16040;Coconut fat or oil;900;0;0;0;100;84;0
+aceite girasol;17440;Sunflower oil;901;0;0;0;100;11.1;0
+aceite maiz;17190;Maize/corn oil;900;0;0;0;100;12.2;0
+aceite oliva;17270;Olive oil, extra virgin;900;0;0;0;99.9;15.2;0
+aceite sesamo;17400;Sesame oil;900;0;0;0;100;14.9;0
+aceituna;13184;Olive (average);162;1.39;0.04;0.01;16.5;2.35;4.38
+aceituna negra;13032;Olives, black, in brine;172.72;1.38;0;0;17.2;2.08;6.2
+aceituna rellena;13147;Olive, green, stuffed (anchovy, sweet peppers, etc…);156.26;2.09;0.61;0;15.2;2.63;4.33
+aceituna verde;13033;Olives, green, in brine;155;1.31;0;0;15.7;2.33;3.6
+acelga;20004;Swiss chard, raw;16.4;1;1.63;1.2;0;0;1.8
+aguacate;13004;Avocado, pulp, raw;205;1.56;0.83;0.4;20.6;4.51;3.6
+aguja;28001;Pork, shoulder, raw;178;18.9;0.38;0;11.2;4.41;0
+ajo;11000;Garlic, fresh;111;5.31;18.6;1.2;0;0;5.8
+ajo granulado;11023;Garlic, powder, dried;344;16.7;62.8;2.43;0.77;0.2;9.45
+ajo molido;11023;Garlic, powder, dried;344;16.7;62.8;2.43;0.77;0.2;9.45
+ajo perejil;11024;Parsley, dried;291;29;16.8;7.27;5.34;1.38;29.7
+ajo polvo;11023;Garlic, powder, dried;344;16.7;62.8;2.43;0.77;0.2;9.45
+ala pollo;36023;Chicken, wing, meat and skin, raw;181;20.4;0;0;11;3.04;0
+albahaca;11033;Basil, fresh;34.8;3.35;2.55;0.37;0.47;0.13;3.47
+albaricoque;13000;Apricot, pitted, raw;45.9;0.81;9.01;6.7;0;0;1.7
+albondiga;25194;Meat balls, beef and lamb (kefta type), prepacked, raw;247;15.7;9.46;1.2;15.7;5.81;0.8
+alcachofa;20052;Artichoke, globe, raw;44.9;3.2;4.92;0.99;0.18;0.04;5.4
+alcaparra;11040;Capers, pickled in vinegar;37.66;2.18;3.5;0.41;0.86;0.23;3.6
+alioli;11168;Aioli sauce (garlic and olive oil mayonnaise), prepacked;393.16;1.13;4.7;3.14;41;;0.42
+alita pollo;36023;Chicken, wing, meat and skin, raw;181;20.4;0;0;11;3.04;0
+allioli;11168;Aioli sauce (garlic and olive oil mayonnaise), prepacked;393.16;1.13;4.7;3.14;41;;0.42
+almeja;10017;Clam, raw;80.5;11.5;2.66;0.16;2.65;0.21;0
+almendra;15000;Almond, (with peel);599.94;18.8;9.51;4.2;51.3;4.11;12.5
+almendra laminada;15041;Almond, peeled, unpeeled or blanched;612.94;21.4;8.76;4.63;52.5;3.95;9.9
+almendra molida;15041;Almond, peeled, unpeeled or blanched;612.94;21.4;8.76;4.63;52.5;3.95;9.9
+almidon;9510;Maize/corn starch;362;0.43;89.2;0;0.25;0.01;0.8
+altramuz;20534;lupin grain, raw;356.26;36.2;21.5;;9.74;1.16;18.9
+alubia;20501;Haricot bean, dry;301.62;19.1;43.9;1.92;1.78;0.22;16.8
+alubia cocida;20511;Haricot bean, canned, drained;87.48;6.57;10.9;0.52;0.4;0.11;7
+alubia roja;20525;Red kidney bean, dried;314.34;22.5;46.1;2.1;1.06;0.15;15.2
+alubia roja cocida;20524;Red kidney bean, canned, drained;107.97;8.31;13;1;0.97;0.41;7
+anacardo;15054;Cashew nut, grilled, unsalted;618;17.4;21.3;6.64;48.1;8.24;8.4
+anchoa;26000;Anchovy, fillets, in oil, semi-preserved, drained;182;26.4;0;0;8.45;3.08;0
+anilla pota;10001;Squid, raw;77;14.4;2.17;0;1.19;0.28;0
+anilla romana;10002;Squid fritter, Roman-style;252;8.69;21.2;2.58;14.4;1.77;1.66
+apio;20023;Celery stalk, raw;17.6;0.63;2.41;1.3;0;0;2.2
+arandano;13028;Blueberry, raw;57.7;0.87;10.6;9.96;0.33;0.03;2.4
+aroma vainilla;11065;Vanilla, alcoholic extract;240;0.05;2.41;;0;;0
+arreglo marisco;10080;Seafood, cooked, frozen;79.5;13.5;2.83;0;1.57;0.45;0
+arroz;9100;Rice, raw;352;7.04;78;0.16;0.91;0.2;1.05
+arroz basmati;9119;Basmati rice, raw;353;7.67;77.8;0.17;0.84;0.19;0.92
+arroz cocido;9104;Rice, cooked, unsalted;145;2.92;31.8;0;0.41;0.08;0.8
+arroz integral;9102;Rice, brown, raw;350;7.02;71.4;0.66;2.8;0.61;5
+arroz jazmin;9119;Basmati rice, raw;353;7.67;77.8;0.17;0.84;0.19;0.92
+arroz leche;39212;Rice pudding, refrigerated;126;3.34;21.4;13;3.01;1.97;0.28
+arroz salvaje;9108;Wild rice, raw;344;11.1;69.2;2.5;0.94;0.14;5.9
+arroz vaporizado;9101;Rice, parboiled, raw;356;7.11;78.6;0.4;0.98;0.21;1.32
+atun;26039;Tuna, plain, canned, drained;111;26.8;0;0;0.4;0.09;0
+atun aceite;26180;Tuna, whole slice, in sunflower oil, canned, drained;206;23.3;0.76;;12.2;1.34;0
+atun aceite girasol;26180;Tuna, whole slice, in sunflower oil, canned, drained;206;23.3;0.76;;12.2;1.34;0
+atun aceite oliva;26179;Albacore, in olive oil, canned, drained;192;31.3;1.01;0;6.95;1.41;0
+atun fresco;26053;Tuna, raw;144;24;0;0;5.38;1.19;0
+atun natural;26039;Tuna, plain, canned, drained;111;26.8;0;0;0.4;0.09;0
+atun tomate;26242;Tuna, flaked, in tomato sauce, canned, drained;130;14.6;4.33;3.33;5.93;0.83;0.58
+avellana;15004;Hazelnut;621.54;14.4;7.16;4.9;56.9;4.75;11.6
+avena;32140;Oat flakes, pre-cooked, raw;370;11;58;1.84;7.7;1.36;10.6
+azafran;11039;Saffron;352;11.4;61.5;42.4;5.85;1.59;3.9
+azucar;31016;Sugar, white;399.2;0;99.8;99.8;0;0;0
+azucar blanco;31016;Sugar, white;399.2;0;99.8;99.8;0;0;0
+azucar cana;31017;Sugar, brown;389.68;0.12;97.3;95.5;0;0;0
+azucar glas;31016;Sugar, white;399.2;0;99.8;99.8;0;0;0
+azucar glass;31016;Sugar, white;399.2;0;99.8;99.8;0;0;0
+azucar moreno;31017;Sugar, brown;389.68;0.12;97.3;95.5;0;0;0
+azucar vainillado;31044;Sugar, vanilla flavoured;400.11;0.1;99;97.2;0.33;0.05;0.37
+bacaladilla;26095;Whiting, raw;79.3;18.8;0;0;0.47;0.1;0
+bacalao;26043;Cod, raw;77.6;18.1;0;0;0.57;0.1;0
+bacalao desalado;26043;Cod, raw;77.6;18.1;0;0;0.57;0.1;0
+bacalao salado;26098;Cod, salted, dried;206;47.6;0;0;1.67;0.31;0
+bacon;28502;Pork belly, smoked, raw;303;15.6;0.79;0.75;26.1;9.39;1
+baguette;7001;Bread, French bread, baguette;287;8.27;58.3;2.3;1.4;0.45;2.7
+bambu;20188;Bamboo shoots, canned, drained;17.89;1.61;1.9;1.15;0.15;0.04;1.25
+barbacoa;11100;Barbecue sauce, prepacked;136;0.56;30.3;27.5;0.6;0.1;1.2
+barra pan;7001;Bread, French bread, baguette;287;8.27;58.3;2.3;1.4;0.45;2.7
+barra pan integral;7110;Bread, wholemeal or integral bread (made with flour type 150);244;8.38;44.3;2.2;1.8;0.52;6.9
+base pizza;37001;Pizza base, raw;240;7.05;44.2;1.4;3.45;0.25;2.2
+batata;4101;Sweet potato, raw;86.3;1.51;18.3;5.64;0.15;0.06;2.87
+batido;;;;;;;;;
+bebida;;;;;;;;;
+bebida almendra;18107;Almond drink not sweet, not fortified, prepacked;36.3;1.06;0.68;0;3.2;0.31;0
+bebida arroz;18904;Rice-based drink, plain, prepacked;53.7;0;10.8;5.6;1;0.11;0
+bebida avena;18905;Oat-based drink, plain, prepacked;42.6;0;7.8;5;1.1;0.2;0
+bebida soja;18900;Soy drink, plain, prepacked;37.1;3.31;0.7;0;2.07;0.26;0.6
+bechamel;11101;Bechamel sauce, prepacked;104.24;2.56;6.2;3.1;7.4;4.61;1.3
+berberecho;10017;Clam, raw;80.5;11.5;2.66;0.16;2.65;0.21;0
+berenjena;20053;Eggplant, raw;20.7;1.12;2.39;2.39;0.14;0.03;2.7
+berro;20022;Watercress, raw;15.01;2.09;0.9;0.2;0.15;0.03;0.85
+bicarbonato;11507;Sodium bicarbonate;0.4;0.1;0;0;0;0;0
+bifidus;19593;Yogurt, fermented milk or dairy specialty, plain;45.5;3.96;2.65;2.65;1.5;1;0
+biscote;7300;Rusk;409;9.8;76.6;6.8;5.9;1.98;3.1
+bistec;6201;Beef, steak or beef steak, raw;223;19.2;0;0;16.2;6.75;0
+bizcocho;23594;Soft cake, plain, sponge cake type;392;5.7;57.6;27.1;14.4;1.6;4.6
+bogavante;10010;Lobster, raw;85.5;17.9;0.94;0;1.15;0.13;0
+boletus;20160;Cep or boletus mushroom, raw;31.6;3.13;3.03;1.7;0.43;0.07;1.93
+bolonesa;11114;Tomato sauce, with meat or Bolognese sauce, prepacked;93.83;4.22;7.27;4.74;4.81;1.78;2.29
+bolsita;;;;;;;;;
+boniato;4101;Sweet potato, raw;86.3;1.51;18.3;5.64;0.15;0.06;2.87
+bonito;26179;Albacore, in olive oil, canned, drained;192;31.3;1.01;0;6.95;1.41;0
+bonito fresco;26101;Bonito, raw;161;22.3;0;0;8.01;2.11;0
+bonito norte;26179;Albacore, in olive oil, canned, drained;192;31.3;1.01;0;6.95;1.41;0
+boqueron;26079;Common anchovy, raw;129;18.6;0;0;6.07;1.64;0
+boqueron vinagre;26187;Common anchovy, marinated, prepacked;136;23.9;2.7;0;3.26;1.04;0
+brandy;1023;Spirit made from wine, armagnac or cognac type;228;0;1;0;0;;0
+bresaola;28503;Bresaola;165;31.6;0;0;4.3;2.04;0
+breva;13012;Fig, raw;69.4;1.19;13.5;12.2;0;0;4.1
+brie;12020;Brie cheese, from cow's milk;297;17.3;0;0;25.5;16.3;0
+brioche;7741;Brioche;401;11.3;46;5.7;19.1;7.84;0
+brocoli;20057;Broccoli, raw;32.72;3.95;1.7;1.7;0.48;0.06;2.9
+brote;20272;Mesclun or salads, mix of baby leaves;22;2;2.5;0;0;0;2
+brote soja;20183;Mung bean, sprouted or soy spouts, raw;27.28;2.57;3.4;3.4;0;0;1.7
+buey;6231;Beef, stewing meat, raw;164;24;0;0;7.5;2.7;0
+buey mar;10039;Crab, raw;104;19.5;0.03;0;2.86;0.47;0
+bulgur;9690;Wheat bulgur, raw;351;11.5;66.8;0.41;1.71;0.27;9.57
+burger;6260;Burger, beef based, 15% fat, raw, prepacked;198.62;15.8;2.48;0.57;13.6;4.45;1.55
+burger pollo;28927;Poultry, minced meat;137;17.7;3.5;1.4;5.68;1.88;0.63
+burger vacuno;6260;Burger, beef based, 15% fat, raw, prepacked;198.62;15.8;2.48;0.57;13.6;4.45;1.55
+burger vegetal;25223;Soy and wheat burger or bite (vegan);157;19.5;6.76;2.57;3.7;0.66;4.86
+burrata;19591;Mozzarella cheese, from buffala's milk;260;14.5;0.24;0;22.3;15;0
+butifarra;30110;Toulouse sausage, raw;327;13.2;1;1;30;11.3;0
+caballa;26051;Mackerel, raw;194;18.1;0;0;13.5;3.22;0
+caballa aceite;25995;Mackerel, grilled filet, canned, plain, drained;246;19.7;0.55;;18.3;4.27;0
+cabecero lomo;28850;Coppa;284;25;1;0.5;20;6.83;0
+cabrales;12520;Blue cheese, from cow's milk;333;19.9;0;0;28.3;17.7;0
+cabrito;21800;Young goat, raw;103;20.6;0;;2.31;0.71;0
+cacahuete;15001;Peanut;609.5;22.8;14.8;5.9;49.1;8.4;8.6
+cacahuete frito;15002;Peanut, grilled, salted;617.68;22.9;15;4.22;50;8.64;8.04
+cacao;18100;Cocoa powder, without sugar, powder, instant;387;22.4;11.6;0.9;20.6;12.4;29.5
+cacao polvo;18100;Cocoa powder, without sugar, powder, instant;387;22.4;11.6;0.9;20.6;12.4;29.5
+cacao puro;18100;Cocoa powder, without sugar, powder, instant;387;22.4;11.6;0.9;20.6;12.4;29.5
+cacao soluble;18101;Cocoa or chocolate powder, for beverages, with sugar;379;6.65;75.6;67.9;3.29;2.16;10.5
+cafe;18071;Espresso coffee, not instant coffee, without sugar, ready-to-drink;7.64;0;1.16;0;0.2;0.09;0
+cafe molido;18071;Espresso coffee, not instant coffee, without sugar, ready-to-drink;7.64;0;1.16;0;0.2;0.09;0
+cafe soluble;18005;Coffee, powder, instant;296;19.4;42.6;0;1.1;0.2;19.1
+calabacin;20020;Courgette or zucchini, pulp and peel, raw;16.5;1.23;1.8;1.79;0.26;0.06;1.05
+calabaza;20044;Pumpkin, raw;19.9;1;3.5;1.36;0.1;0.05;0.5
+calamar;10001;Squid, raw;77;14.4;2.17;0;1.19;0.28;0
+calamar romana;10002;Squid fritter, Roman-style;252;8.69;21.2;2.58;14.4;1.77;1.66
+caldo;25947;Broth, stock or bouillon, poultry, dehydrated and reconstituted;5.58;0.6;0.5;0.18;0.13;0.08;0
+caldo carne;25930;Broth, stock or bouillon, beef, dehydrated and reconstituted;9.05;0.6;1.33;0.33;0.15;0.06;0
+caldo cocido;25930;Broth, stock or bouillon, beef, dehydrated and reconstituted;9.05;0.6;1.33;0.33;0.15;0.06;0
+caldo pastilla;11174;Broth, stock or bouillon, poultry, dehydrated;233;11.3;20.8;5.38;11.5;6.75;0.58
+caldo pescado;25948;Broth, stock or bouillon, vegetables, dehydrated and reconstituted;5.38;0.34;0.65;0.19;0.16;0.14;0
+caldo pollo;25947;Broth, stock or bouillon, poultry, dehydrated and reconstituted;5.58;0.6;0.5;0.18;0.13;0.08;0
+caldo polvo;11174;Broth, stock or bouillon, poultry, dehydrated;233;11.3;20.8;5.38;11.5;6.75;0.58
+caldo verdura;25948;Broth, stock or bouillon, vegetables, dehydrated and reconstituted;5.38;0.34;0.65;0.19;0.16;0.14;0
+callo;40502;Tripe, beef, raw;81.5;12.1;0;0;3.69;1.29;0
+camaron;10021;Shrimp or prawn, raw;99;19.7;3.21;0;0.84;0.19;0
+camembert;12001;Camembert cheese, from cow's milk;280;19.5;0;0;22.5;15.8;0
+canela;11025;Cinnamon, powder;243;3.87;27.5;2.17;1.22;0.44;53.1
+canelon;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+cangrejo;10039;Crab, raw;104;19.5;0.03;0;2.86;0.47;0
+canonigo;20099;Lamb's lettuce, raw;16.8;2;0.5;0;0;0;2.3
+caqui;13066;Persimmon, pulp, raw;68.6;0.88;14.3;13.9;0;0;3.4
+caramelo liquido;31046;Liquid caramel;324;0;81;61;0;0;0
+carbonara;11128;Carbonara sauce (cream sauce with lardoons), prepacked;159.98;5.17;4.7;1;12.8;8.25;2.65
+cardamomo;11075;Cardamom, powder;321;10.8;40.5;;6.7;;28
+cardo;20054;Cardoon, raw;13.7;0.7;1.7;1.5;0.1;0.01;1.6
+carne picada;6254;Beef, minced steak, 15% fat, raw;209;20.2;0.47;0;14.1;5.71;0
+carrillada;28001;Pork, shoulder, raw;178;18.9;0.38;0;11.2;4.41;0
+carrillada ternera;6140;Beef, cheek, raw;136;22.3;0.4;0;5.02;1.81;0
+carrillera ternera;6140;Beef, cheek, raw;136;22.3;0.4;0;5.02;1.81;0
+castana;15024;Chestnut, raw;188.21;1.81;36.5;7.86;2.23;0.37;7.45
+cayena;11088;Cayenne pepper;376;12;29.4;10.3;17.3;3.26;27.2
+cebada;9321;Pearled barley, raw;346;9.91;68.6;0.8;1.16;0.24;9.1
+cebolla;20034;Onion, raw;38.38;1.1;6.25;4.8;0.62;0.2;1.7
+cebolla frita;20239;Yellow onion, raw;37.8;1.19;6.39;0.2;0;0;2.6
+cebolla morada;20238;Red onion, raw;36.3;1.31;5.63;5.2;0.4;0.14;2.5
+cebolla roja;20238;Red onion, raw;36.3;1.31;5.63;5.2;0.4;0.14;2.5
+cebolleta;11003;Chive or spring onion, fresh;29.7;2.57;2.1;1.75;0.52;0.15;3.19
+cebollino;11003;Chive or spring onion, fresh;29.7;2.57;2.1;1.75;0.52;0.15;3.19
+cecina;28503;Bresaola;165;31.6;0;0;4.3;2.04;0
+cerdo;28001;Pork, shoulder, raw;178;18.9;0.38;0;11.2;4.41;0
+cereal;32014;Breakfast cereals, corn flakes, plain (not fortified with vitamins and chemical elements);380;8.14;82.8;5.43;1.05;0.3;3.36
+cereza;13008;Cherry, pitted, raw;55.7;0.81;13;10;0;0;1.6
+cerveza;5001;Beer, regular (4-5° alcohol);37.35;0.39;2.7;0.98;0;0;0
+chalota;20097;Shallot, raw;63.6;1.81;12.2;3.3;0;0;2.6
+champinon;20056;Button mushroom or cultivated mushroom, raw;28;2.62;3.15;2.5;0.36;0.07;1
+chapata;7001;Bread, French bread, baguette;287;8.27;58.3;2.3;1.4;0.45;2.7
+cheddar;12726;Cheddar cheese, from cow's milk;399;24;0;0;33.8;19.5;0
+chia;15047;Seeds, chia, dried;441.98;16.5;7.72;;30.7;3.33;34.4
+chile;20151;Chili pepper, raw;44.46;1.87;7.7;5.3;0.32;0.03;1.65
+chipiron;10001;Squid, raw;77;14.4;2.17;0;1.19;0.28;0
+chirimoya;13056;Cherimoya, pulp, raw;79.54;1.72;15.4;12.9;0.64;0.23;2.65
+chirivia;20181;Parsnip, raw;58.3;1.54;10.1;4.8;0.4;0.06;4.7
+chirla;10017;Clam, raw;80.5;11.5;2.66;0.16;2.65;0.21;0
+chistorra;30315;Spicy pork sausage with red pepper, no precision;433;23.5;3.05;2.01;36.1;14.3;0.93
+chocolate;31005;Dark chocolate bar, less than 70% cocoa;526.32;6.63;42.9;38.3;33.8;22.5;12
+chocolate blanco;31010;White chocolate bar;562.84;6.16;57.1;56;34.2;21.3;1
+chocolate fundir;31085;Dark chocolate bar, more than 40% cocoa, for cooking;546.58;6.39;51.4;41.6;33.1;22;8.76
+chocolate leche;31004;Milk chocolate bar;537;7.5;55.6;53.1;30.8;18.7;2.9
+chocolate negro;31005;Dark chocolate bar, less than 70% cocoa;526.32;6.63;42.9;38.3;33.8;22.5;12
+chocolate postre;31085;Dark chocolate bar, more than 40% cocoa, for cooking;546.58;6.39;51.4;41.6;33.1;22;8.76
+chopped;30780;Sausage (average);281;17.3;0.88;0.65;23;9.44;0.29
+chorizo;30315;Spicy pork sausage with red pepper, no precision;433;23.5;3.05;2.01;36.1;14.3;0.93
+chuleta;28100;Pork, chop, raw;164;19.8;0.38;0;9.3;3.75;0
+chuleta cerdo;28100;Pork, chop, raw;164;19.8;0.38;0;9.3;3.75;0
+chuleta cordero;21517;Lamb, rib chop, raw;276;16.9;0;0;23.1;10;0
+chuleta pavo;36305;Turkey, leg, meat and skin, raw;150;19.8;0;0;7.85;2.24;0
+chuleton;6103;Beef, rib steak, raw;231;19.4;0;0;17.1;8.07;0
+cilantro;11094;Coriander, fresh;22.3;2.13;0.87;0.87;0.52;0.01;2.8
+cinta lomo;28003;Pork loin, raw;175;20.8;0.75;0;9.89;3.51;0
+ciruela;13100;Plum, raw;47.93;0.66;9.92;9.92;0.29;0.04;1.5
+ciruela pasa;13042;Prune;229;1.63;55.4;38.1;0.4;0.16;5.1
+clara;22001;Egg white, raw;48.1;10.8;0.85;0.71;0.19;0;0
+clara huevo;22001;Egg white, raw;48.1;10.8;0.85;0.71;0.19;0;0
+clavo;11052;Cloves;335;5.97;31.6;2.38;13;3.95;33.9
+clavo olor;11052;Cloves;335;5.97;31.6;2.38;13;3.95;33.9
+clementina;13024;Clementine or Mandarin orange, pulp, raw -> ARCHIVE;47.3;0.81;9.17;8.6;0;0;1.7
+cobertura chocolate;31085;Dark chocolate bar, more than 40% cocoa, for cooking;546.58;6.39;51.4;41.6;33.1;22;8.76
+coco;15006;Coconut, ripe kernel, fresh;357.7;3.33;6.22;6.22;33.5;29.7;9
+coco rallado;15007;Coconut, kernel, dried;685.38;6.62;8.55;6.64;66.3;57.7;14
+codillo;28004;Pork, knuckle or shank, raw;187;19.9;0;0;12;3.94;0
+codorniz;36100;Quail, meat and skin, raw;136;21.5;0;0;5.55;0.6;0
+cogollo;20288;Lettuce, sucrine, raw;17.9;1.13;2.58;1.78;0;0;0.8
+col;20069;Green cabbage, raw;27.65;2.53;1.92;1.92;0.41;0.05;3.08
+col bruselas;20058;Brussels sprout, raw;50.1;3.98;5.67;2.2;0.4;0.07;3.95
+col china;20167;Chinese cabbage (nappa cabbage or bok choy), raw;16.02;1.38;1.65;1.18;0.2;0.03;1.05
+col lombarda;20014;Red cabbage, raw;30;1.13;4.33;3.9;0;0;2.8
+coliflor;20016;Cauliflower, raw;26.2;1.81;2.13;1.7;0.7;0.24;2.2
+colin;7525;Grissini or bread stick;433;12.7;65.3;2.06;11.8;2.78;5.16
+colorante;11081;Spice (average);346;12.3;37.7;2.14;10.4;4.84;25.9
+comino;11042;Cumin, seed;427;17.8;33.7;2.25;22.3;1.54;10.5
+compota manzana;13038;Apple compote;102;0.23;24.4;20.7;0.21;0.02;1.53
+conac;1023;Spirit made from wine, armagnac or cognac type;228;0;1;0;0;;0
+conejo;34001;Rabbit, meat, raw;189;20.4;0.66;0;11.6;4.74;0
+confitura;31006;Jam or marmalade (average);249;0.29;60.2;59;0.31;0.06;0.91
+contramuslo;36002;Chicken, leg, meat and skin, raw;192;17.3;0;0;13.5;3.85;0
+contramuslo pavo;36305;Turkey, leg, meat and skin, raw;150;19.8;0;0;7.85;2.24;0
+contramuslo pollo;36002;Chicken, leg, meat and skin, raw;192;17.3;0;0;13.5;3.85;0
+copo avena;32140;Oat flakes, pre-cooked, raw;370;11;58;1.84;7.7;1.36;10.6
+copo maiz;32014;Breakfast cereals, corn flakes, plain (not fortified with vitamins and chemical elements);380;8.14;82.8;5.43;1.05;0.3;3.36
+copo patata;4022;Potato flakes, dehydrated, plain;361;8.04;76.1;2.35;0.46;0.15;10.3
+corazon alcachofa;20155;Artichoke, heart, canned, drained;26;1.8;2.31;1.2;0;0;3.2
+cordero;21521;Lamb, chop, raw (average);273;16.3;0.92;0.06;22.6;10.1;0
+costilla;28400;Pork, spare-ribs, raw;237;18;0.6;0;18;7.16;0
+costilla cerdo;28400;Pork, spare-ribs, raw;237;18;0.6;0;18;7.16;0
+couscous;9681;Couscous (precooked durum wheat semolina), raw;365;12;72.7;2.95;1.45;0.28;4.33
+cracker;7351;Wheat crackers;450;7.75;75;0.4;12;4.5;4.1
+crema cacahuete;15202;Peanut butter or peanut paste;635.7;22.2;16.1;10.5;52.5;10.4;5
+crema cacao;31032;Chocolate spread with hazelnuts;549.74;5.02;57.9;56.2;32.4;9.18;3.23
+crema calabacin;25963;Soup, green vegetables, prepacked, to be reheated;33.4;1;3.84;0.81;1.32;0.64;1.05
+crema calabaza;25945;Soup, pumpkin, prepacked, to be reheated;35.9;0.67;4.13;2.37;1.56;0.88;1.31
+crema champinon;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+crema coco;18041;Coconut milk or coconut cream;188;1.77;3.4;2.1;18.4;16.5;0.57
+crema esparrago;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+crema leche;19415;Liquid cream 30% fat, UHT;297;2.49;1.94;1.94;30.7;21.4;0
+crema marisco;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+crema pastelera;39710;Pastry cream or custard;120;3.79;18;15.3;3.6;1.76;0
+crema pollo;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+crema queso;12315;Uncured soft cheese, spreadable, around 25% fat, in a tub;255;5.36;4.24;2.82;23.9;16.4;0
+crema soja;11214;"Soy ""cream"" preparation";153.42;3.25;2.03;1.6;14.7;1.65;
+crema verdura;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+crema vinagre balsamico;11091;Vinegar, balsamic;125;0.69;25.8;19.1;0;0;0.5
+croissant;7615;Croissant, ordinary, from bakery;412;6.33;47.6;7.88;21.1;11.6;1.8
+croqueta;4020;Dauphine potato, frozen, raw;285;4.62;25.6;1.96;17.7;3.98;2.34
+cuajada;19678;Renneted milk, flavoured, refrigerated;115.42;5.63;17.6;16.5;2.5;0.8;0
+curcuma;11089;Turmeric, powder;291;9.68;44.4;3.21;3.25;1.84;22.7
+curry;11005;Curry, powder;301;14.5;2.63;2.63;14;1.65;53.2
+cuscus;9681;Couscous (precooked durum wheat semolina), raw;365;12;72.7;2.95;1.45;0.28;4.33
+danonino;;;;;;;;;
+datil;13011;Date, pulp and peel, dried;282.89;1.81;64.7;64.7;0.25;0.07;7.3
+dorada;26088;Gilthead seabream, raw, farmed;129;20.9;0;0;5.1;1.19;0
+dulce leche;31040;Dulce de leche or confiture de lait;308.01;6.45;58;51.7;5.45;2.87;0.58
+edam;12729;Edam cheese, from cow's milk;329;25.5;0;0;25.5;16.9;0
+emmental;12115;Emmental cheese, from cow's milk;373;27.9;0;0;28.8;19.7;0
+empanadilla;;;;;;;;;
+empanadilla atun;;;;;;;;;
+emperador;26082;Swordfish, raw;130;18.9;0;0;5.97;;0
+encurtido;11004;Gherkin, pickled in vinegar;19.4;1.06;0.78;0.6;0;0;1.5
+endibia;20026;Chicory, raw;20.2;1.19;2.83;2.4;0;0;1.1
+eneldo;11093;Dill, fresh;48.2;3.93;3.9;1.2;1.1;0.27;3.5
+ensalada;25604;Green salad, raw, without seasoning;13.54;1.01;1.5;0.83;0.1;0.03;1.3
+ensalada cangrejo;;;;;;;;;
+ensalada pasta;;;;;;;;;
+ensaladilla;;;;;;;;;
+entrecot;6103;Beef, rib steak, raw;231;19.4;0;0;17.1;8.07;0
+escarola;20090;Escaroles;14.2;1.25;0.3;0.23;0.2;0.05;3.1
+esparrago;20279;Asparagus, green, raw;24.69;2.46;2.03;1.5;0.27;0.07;2.15
+esparrago blanco;20076;Asparagus, canned, drained;17.47;1.58;1.43;1.23;0.27;0.09;1.5
+esparrago triguero;20279;Asparagus, green, raw;24.69;2.46;2.03;1.5;0.27;0.07;2.15
+esparrago verde;20279;Asparagus, green, raw;24.69;2.46;2.03;1.5;0.27;0.07;2.15
+especia;11081;Spice (average);346;12.3;37.7;2.14;10.4;4.84;25.9
+espetec;30300;Dry sausage;418;24.2;2.41;1.2;34.5;11.3;0.73
+espinaca;20059;Spinach, raw;28.72;2.62;2.25;0.32;0.5;0.06;2.37
+espiral;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+estevia;31087;Stevia sweetener;238;0;98;0.3;0.2;0;0.5
+estragon;11092;Tarragon, fresh;44;3.8;4.1;1.2;0;0.6;6.2
+extracto vainilla;11065;Vanilla, alcoholic extract;240;0.05;2.41;;0;;0
+fajita;7815;Wheat tortilla wrap, to be filled;327;8.34;52.1;1.55;8.2;3.85;3.85
+feta;12066;Feta cheese, PDO;285;15.1;0.65;0;24.3;16.8;0
+fettuccine;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+fiambre pavo;28964;Turkey cooked ham, in slices;104;20.9;1.29;1.08;1.67;0.54;0.39
+fideo;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+fideo arroz;9900;Rice noodle, dried;365;7.44;80.5;0;1;0.3;1.2
+fideo oriental;9863;Asian noodles, flavoured, dehydrated;371;11.9;71;0.5;3;1;4
+fideua;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+filete anchoa;26000;Anchovy, fillets, in oil, semi-preserved, drained;182;26.4;0;0;8.45;3.08;0
+filete caballa;25995;Mackerel, grilled filet, canned, plain, drained;246;19.7;0.55;;18.3;4.27;0
+filete pavo;36304;Turkey, escalope, raw;109;24.1;0.51;0.32;1.22;0.29;0
+filete ternera;6201;Beef, steak or beef steak, raw;223;19.2;0;0;16.2;6.75;0
+filete vacuno;6201;Beef, steak or beef steak, raw;223;19.2;0;0;16.2;6.75;0
+finger merluza;26029;Fish, breaded, frozen, raw;162;11;16.1;2.2;5.73;1.3;0.9
+flan;19674;Flan with eggs, refrigerated;111;4.08;18.5;16;2.2;1.2;0
+flan huevo;19674;Flan with eggs, refrigerated;111;4.08;18.5;16;2.2;1.2;0
+fletan;26009;Atlantic halibut, raw;96.5;21.2;0;0;1.31;0.21;0
+foie;8331;Foie gras, block (average);489;6.88;2.43;1.41;50.1;21.6;0
+frambuesa;13015;Raspberry, raw;49.2;1.19;5.83;5.4;0.8;0.13;4.3
+fresa;13014;Strawberry, raw;38.6;0.63;6.03;5.6;0;0;3.8
+freson;13014;Strawberry, raw;38.6;0.63;6.03;5.6;0;0;3.8
+frijol;20525;Red kidney bean, dried;314.34;22.5;46.1;2.1;1.06;0.15;15.2
+fruta;13999;Fruit (average);59.5;0.7;11.6;9.89;0.26;0.02;1.97
+fruta bosque;13997;Red berries (raspberries, strawberries, red currants, black currants) , raw;49.35;1.11;7.88;7.4;0.31;0;5.3
+fruto rojo;13997;Red berries (raspberries, strawberries, red currants, black currants) , raw;49.35;1.11;7.88;7.4;0.31;0;5.3
+fruto seco;15048;Mix of unsalted grains/nuts and dried fruit;411.38;8.29;32.2;7;26.3;5.07;6.36
+fuet;30300;Dry sausage;418;24.2;2.41;1.2;34.5;11.3;0.73
+fumet;25948;Broth, stock or bouillon, vegetables, dehydrated and reconstituted;5.38;0.34;0.65;0.19;0.16;0.14;0
+fusilli;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+galleta;24000;Biscuit (cookie);477.06;6.9;65;24.7;20.6;6.09;2.03
+galleta chocolate;24036;Biscuit (cookie), with chocolate, prepacked;520.04;6.43;61.7;34.3;26.9;14.2;2.71
+galleta maria;24001;Biscuit (cookie), plain;448.6;6.77;70;23.6;15.1;6.81;2.81
+gallina;36000;Hen, meat and skin, raw;215;17.8;0.4;0;15.8;4.38;0
+gallo;26084;Megrim, raw;93.4;19.9;0;0;1.53;0.43;0
+gamba;10021;Shrimp or prawn, raw;99;19.7;3.21;0;0.84;0.19;0
+gamba cocida;10007;Shrimp or prawn, cooked;93.8;19;1.87;0;1.16;0.31;0
+gambon;10021;Shrimp or prawn, raw;99;19.7;3.21;0;0.84;0.19;0
+garbanzo;20516;Chick pea, dried;351.25;20.5;47.5;6.5;5.85;0.55;13.3
+garbanzo bote;20532;Chick pea, canned, drained;121.98;6.74;15;0.5;2.68;0.3;5.45
+garbanzo cocido;20532;Chick pea, canned, drained;121.98;6.74;15;0.5;2.68;0.3;5.45
+gazpacho;25967;Soup, gazpacho, cold, prepacked;32.8;0.65;3.38;2.32;1.62;0.27;1.04
+gelatina;11007;Gelatine, dried;348;86.9;0;;0.1;0.04;0
+gelatina sabor;;;;;;;;;
+gnocchi;26264;Gnocchi, from potato, raw;176;4.66;35;3.18;1.42;0.3;2.2
+gorgonzola;12524;Gorgonzola cheese, from cow's milk;312;19;0;0;26.4;16.9;0
+gouda;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+grana padano;12123;Grana Padano cheese, from cow's milk;396;34.1;0;0;29.2;19.5;0
+granada;13018;Pomegranate, pulp and pips, raw;80.6;1.44;14.3;13.3;1.2;0.07;2.3
+granola;32108;Muesli, crunchy, with fruits and/or dried fruits, grains (not fortified with vitamins and chemical elements);436;8.88;59.7;21.7;16.7;6.61;8.68
+grelo;20064;Turnip, peeled, raw;26.54;0.76;4.7;3.8;0.1;0.01;1.9
+gruyere;12114;Gruyere cheese, from cow's milk;423;28.4;0;0;34.6;19.8;0
+guacamole;25620;Guacamole, prepacked;191.92;2.18;5.85;2.65;16.5;3.95;5.65
+guanciale;28858;Pancetta, dried;342;20.2;0.75;0.43;28.8;12.5;0
+guindilla;20151;Chili pepper, raw;44.46;1.87;7.7;5.3;0.32;0.03;1.65
+guisante;20072;Garden peas, raw;67.31;5.84;7;5.67;0.55;0.1;5.5
+guisante seco;20515;Split pea, dried;343.76;22.8;52;2.75;1.44;0.23;15.8
+gula;26046;Surimi, on sticks, in slices or grated, crab flavour;125;8.31;11.8;2.1;4.92;0.46;0
+haba;20517;Broad bean, to shell, fresh;61.57;6.76;4.2;0.37;0.67;0.13;5.85
+habita;20517;Broad bean, to shell, fresh;61.57;6.76;4.2;0.37;0.67;0.13;5.85
+hamburguesa;6260;Burger, beef based, 15% fat, raw, prepacked;198.62;15.8;2.48;0.57;13.6;4.45;1.55
+hamburguesa pavo;28927;Poultry, minced meat;137;17.7;3.5;1.4;5.68;1.88;0.63
+hamburguesa pollo;28927;Poultry, minced meat;137;17.7;3.5;1.4;5.68;1.88;0.63
+hamburguesa vegetal;25223;Soy and wheat burger or bite (vegan);157;19.5;6.76;2.57;3.7;0.66;4.86
+harina;9436;Wheat flour, type 55 (for bread);350;9.03;73.7;1.5;1;0.19;3.2
+harina almendra;15041;Almond, peeled, unpeeled or blanched;612.94;21.4;8.76;4.63;52.5;3.95;9.9
+harina arroz;9520;Rice flour;357;7.62;73.9;0.9;2.5;0.46;3.3
+harina avena;9310;Oat, raw;378;16.9;55.7;1.2;6.9;1.22;10.6
+harina centeno;9532;Rye flour, type 85;344;8.12;70.7;0.93;1.37;0.15;7.15
+harina espelta;9480;Spelt flour;352;11.4;64;1.3;3;0.5;9.3
+harina fuerza;9435;Wheat flour, type 65;346;13.6;67.6;1.5;1;;3.5
+harina garbanzo;9580;Chick pea flour;359;22.4;47;10.9;6.69;0.69;10.8
+harina integral;9415;Wheat flour, type 150;342;11.4;64.9;1.77;1.52;0.22;10.2
+harina integral espelta;9480;Spelt flour;352;11.4;64;1.3;3;0.5;9.3
+harina integral trigo;9415;Wheat flour, type 150;342;11.4;64.9;1.77;1.52;0.22;10.2
+harina maiz;9545;Maize/corn flour;361;6.23;78.1;0.64;2.1;0.27;2.55
+harina trigo;9436;Wheat flour, type 55 (for bread);350;9.03;73.7;1.5;1;0.19;3.2
+harissa;11112;Harissa (hot spicy sauce), prepacked;76.38;2.72;7.3;;2.9;0.47;5.1
+havarti;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+helado;39500;Ice cream or sorbet or ice pop, flavoured (average);249.94;2.7;32.2;25.3;12;8.42;1.17
+helice;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+heura;20591;Soy protein, textured, rehydrated;150;18.6;7.03;3.65;2.9;0.47;5.61
+hierba provenzal;11060;Provence herbs, dried;283;11.5;23;18.5;7.2;1.88;40.1
+hierbabuena;11027;Mint, fresh;57.6;3.52;5.3;5.3;0.84;0.22;7.4
+higado;40106;Liver, calf, raw;120;15.5;5.64;0;3.4;1.31;0
+higado pollo;40111;Liver, chicken, raw;121;18.8;1.1;0;4.62;1.46;0
+higo;13012;Fig, raw;69.4;1.19;13.5;12.2;0;0;4.1
+higo seco;13013;Fig, dried;256.43;2.99;54.3;49.2;0.87;0.35;9.72
+hinojo;20028;Fennel, raw;21.8;1;2.63;2.2;0;0;2.6
+hogaza;7100;Country-style bread, French bread (baguette or ball);253;7.52;50;2.5;1.3;0.42;4.3
+hojaldre;23420;Puff pastry, raw;377;5.41;41.4;2.31;20.4;7.57;1.87
+hongo;20160;Cep or boletus mushroom, raw;31.6;3.13;3.03;1.7;0.43;0.07;1.93
+huevo;22000;Egg, raw;140;12.7;0.27;0.27;9.83;2.64;0
+huevo cocido;22010;Egg, hard-boiled;134;13.5;0.52;0.52;8.62;2.55;0
+huevo codorniz;22050;Quail egg, raw;154;13.1;0.41;0.4;11.1;3.56;0
+hummus;25621;Hummus, prepacked;288.26;8.2;7.1;1.38;23.9;2.48;5.98
+impulsor;11046;Baking powder or raising agent;146.24;1.96;33.2;0.1;0.2;0;1.9
+jalapeno;20151;Chili pepper, raw;44.46;1.87;7.7;5.3;0.32;0.03;1.65
+jamon;28845;Serrano dry-cured ham;235;30.4;0.76;0.36;12.3;5.2;0
+jamon cocido;28900;Cooked ham, superior quality;125;20.8;0.81;0.77;4.28;1.58;0
+jamon curado;28845;Serrano dry-cured ham;235;30.4;0.76;0.36;12.3;5.2;0
+jamon iberico;28845;Serrano dry-cured ham;235;30.4;0.76;0.36;12.3;5.2;0
+jamon serrano;28845;Serrano dry-cured ham;235;30.4;0.76;0.36;12.3;5.2;0
+jamon york;28900;Cooked ham, superior quality;125;20.8;0.81;0.77;4.28;1.58;0
+jamoncito;36022;Chicken, drumstick, raw;155;18.4;0;0;9.05;2.49;0
+jamoncito pollo;36022;Chicken, drumstick, raw;155;18.4;0;0;9.05;2.49;0
+jengibre;11074;Ginger, raw;32.9;1.1;3.4;1;1.1;0.09;2.7
+jengibre molido;11006;Ginger, powder;335;8.98;58.3;3.39;4.24;2.6;14.1
+judia blanca;20501;Haricot bean, dry;301.62;19.1;43.9;1.92;1.78;0.22;16.8
+judia pinta;20525;Red kidney bean, dried;314.34;22.5;46.1;2.1;1.06;0.15;15.2
+judia verde;20061;French bean, raw;31.55;1.85;4.14;3.26;0.21;0.06;2.85
+judia verde plana;20269;Flat bean, raw;32.62;1.93;4.47;1.3;0.12;0;2.97
+judion;20501;Haricot bean, dry;301.62;19.1;43.9;1.92;1.78;0.22;16.8
+jurel;26113;Horse mackerel, raw;116;19;0;0;4.42;2.31;0
+kale;20218;Curly kale, raw;53.55;4.33;4.2;2.26;1.07;0.12;4.9
+kefir;19865;Kefir;62.26;3.19;4.5;3.62;3.5;2.33;0
+ketchup;11008;Ketchup, prepacked;99;1.27;21.4;20.8;0.19;0.07;1.15
+kiwi;13021;Kiwi fruit, pulp and seeds, raw;60.5;0.88;11;8.9;0.6;0.13;2.4
+langosta;10015;Spiny lobster, raw;86.9;17.7;1.07;0;1.34;0.25;0
+langostino;10021;Shrimp or prawn, raw;99;19.7;3.21;0;0.84;0.19;0
+langostino cocido;10007;Shrimp or prawn, cooked;93.8;19;1.87;0;1.16;0.31;0
+lasana;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+laurel;11053;Bay, leaves;353;7.61;48.6;48.6;8.36;2.28;26.3
+leche;19041;Milk, semi-skimmed, UHT;47;3.38;4.83;4.66;1.55;1.04;0
+leche cabra;19200;Goat milk, whole, UHT;56.1;3.39;4.35;4.35;2.83;1.8;0
+leche coco;18041;Coconut milk or coconut cream;188;1.77;3.4;2.1;18.4;16.5;0.57
+leche condensada;19027;Condensed milk, with sugar, whole;323;7.7;55.6;55.6;7.87;5.17;0
+leche desnatada;19050;Milk, skimmed, UHT;33.4;3.51;4.64;4.64;0.06;0.03;0
+leche entera;19023;Milk, whole, UHT;65.1;3.32;4.85;4.2;3.63;2.4;0
+leche evaporada;19026;Condensed milk, without sugar, whole;122;6.44;9.91;9.47;5.9;3.96;0
+leche polvo;19021;Milk, powder, whole;499;27.4;37.5;37.5;26.8;17.3;0
+leche semidesnatada;19041;Milk, semi-skimmed, UHT;47;3.38;4.83;4.66;1.55;1.04;0
+lechuga;20031;Lettuce, raw;14.72;1.3;1.33;0.73;0.2;0.02;1.2
+lechuga iceberg;20200;Iceberg lettuce, raw;17.76;1.01;2.45;1.48;0.18;0.02;1.15
+lechuga romana;20171;Cos or romaine lettuce, raw;16.66;1.24;1.2;1.19;0.3;0.04;2.1
+lenguado;26058;Common sole, raw;77.3;18;0;0;0.6;0.13;0
+lenteja;20504;Lentil, dried;331.32;25.4;50.6;1.25;1.34;0.13;7.63
+lenteja cocida;20505;Lentil, boiled/cooked in water;104.1;9.02;12.2;1.8;0.38;0.05;7.9
+lenteja roja;20535;Lentil, pink or red, dried;328.4;27.7;44.9;1.29;0.8;0.14;15.4
+levadura;11046;Baking powder or raising agent;146.24;1.96;33.2;0.1;0.2;0;1.9
+levadura fresca;11010;Baker's yeast, compressed;111.92;8.23;11.9;0;1.9;0.26;7.15
+levadura panaderia;11045;Baker's yeast, dehydrated;353.53;44.5;17.9;0;6.37;1.5;23.3
+levadura panadero;11010;Baker's yeast, compressed;111.92;8.23;11.9;0;1.9;0.26;7.15
+levadura quimica;11046;Baking powder or raising agent;146.24;1.96;33.2;0.1;0.2;0;1.9
+lichi;13023;Lychee, pulp, raw;81;1.13;16.1;15.7;0;0;2
+lima;13067;Lime, pulp, raw;40.2;1.13;3.14;2.1;0;0;4.3
+limon;13009;Lemon, pulp, raw;27.6;0;1.56;0.8;0;0;0
+limon exprimido;2028;Lemon juice, pure juice;29.41;0.4;6.1;2.4;0.29;0.04;0.4
+linguine;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+lino;15034;Flaxseed;491.2;20.2;6.6;1.55;36.6;3.17;27.3
+lombarda;20014;Red cabbage, raw;30;1.13;4.33;3.9;0;0;2.8
+lomo;28003;Pork loin, raw;175;20.8;0.75;0;9.89;3.51;0
+lomo atun;26053;Tuna, raw;144;24;0;0;5.38;1.19;0
+lomo bacalao;26043;Cod, raw;77.6;18.1;0;0;0.57;0.1;0
+lomo bellota;28802;Dry-cured ham, fat and rind removed;192;26.3;0.3;0.3;9.5;3.47;0
+lomo cerdo;28003;Pork loin, raw;175;20.8;0.75;0;9.89;3.51;0
+lomo embuchado;28802;Dry-cured ham, fat and rind removed;192;26.3;0.3;0.3;9.5;3.47;0
+lomo iberico;28802;Dry-cured ham, fat and rind removed;192;26.3;0.3;0.3;9.5;3.47;0
+lomo loncha;28802;Dry-cured ham, fat and rind removed;192;26.3;0.3;0.3;9.5;3.47;0
+lomo merluza;26044;European hake, raw;82.6;17.6;0;0;1.35;0.22;0
+lomo pavo;28964;Turkey cooked ham, in slices;104;20.9;1.29;1.08;1.67;0.54;0.39
+lomo salmon;26036;Salmon, raw, farmed;194;20.5;0;0;12.4;2.15;0
+longaniza;30300;Dry sausage;418;24.2;2.41;1.2;34.5;11.3;0.73
+lubina;26206;Mediterranean bass, raw, farmed;124;21.4;0;0;4.25;1.04;0
+maasdam;12741;Firm cheese, around 27% fat, Maasdam-type cheese;359;25.5;0;0;28.4;19.5;0
+macadamia;15027;Macadamia nut;751.92;7.91;5.22;4.24;75.8;11.8;8.6
+macarron;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+macarron integral;9870;Dried pasta, wholemeal, raw;353;11.8;67.6;1.8;2.2;0.38;6.1
+macedonia;13706;Fruit cocktail or salad, canned in syrup, drained;73.8;0;17.4;13.8;0;;2.1
+magdalena;24630;Madeleine cake, pure butter, prepacked;463.9;5.6;52.6;27.4;25.5;15.7;0.8
+magret;36206;Duck, breast fillet;340;17.9;0.85;0.7;29.4;8.95;0
+magro;28102;Pork, round steak, raw;149;20.2;0;0;7.56;2.51;0
+magro cerdo;28102;Pork, round steak, raw;149;20.2;0;0;7.56;2.51;0
+maicena;9510;Maize/corn starch;362;0.43;89.2;0;0.25;0.01;0.8
+maiz;20066;Sweet corn, canned, drained;106;2.82;18.4;5.16;1.68;0.26;3.1
+maiz dulce;20066;Sweet corn, canned, drained;106;2.82;18.4;5.16;1.68;0.26;3.1
+maiz palomita;9200;Corn or maize grain, raw;346;8.1;67.2;1.6;3.7;;5.7
+maizena;9510;Maize/corn starch;362;0.43;89.2;0;0.25;0.01;0.8
+manchego;12119;Ossau-Iraty cheese, from ewe's milk;428;24.2;0;0;37;24.4;0
+mandarina;13024;Clementine or Mandarin orange, pulp, raw -> ARCHIVE;47.3;0.81;9.17;8.6;0;0;1.7
+mango;13025;Mango, pulp, raw;73.9;0.63;14.3;12.9;0;0;1.6
+manita;28540;Pork trotters salt-cured;137;11.6;0.01;0;10;2.95;0
+manteca;16520;Lard or pork fat;896;0;0;0;99.5;41.1;0
+manteca cerdo;16520;Lard or pork fat;896;0;0;0;99.5;41.1;0
+mantequilla;16400;Butter, 82% fat, unsalted;753;0.7;0.9;0.83;82.9;55.4;0
+mantequilla cacahuete;15202;Peanut butter or peanut paste;635.7;22.2;16.1;10.5;52.5;10.4;5
+mantequilla sal;16403;Butter, 80% fat, salted;732;0.5;0.68;0;80.8;52.9;0
+manzana;13039;Apple, pulp and peel, raw;52.45;0.25;11.6;9.35;0.25;0.05;1.4
+maracuya;13016;Passion fruit, pulp and pips, raw;101;2.13;10.9;8.5;3;0.54;6.8
+margarina;16615;Vegetable fat (margarine type), 80% fat, unsalted;726;0.39;0.3;0.3;80.4;25.1;0
+marisco;10021;Shrimp or prawn, raw;99;19.7;3.21;0;0.84;0.19;0
+masa brisa;23410;Short crust pastry, raw;377;5.35;43.6;3.77;19.5;8.96;1.8
+masa empanada;23410;Short crust pastry, raw;377;5.35;43.6;3.77;19.5;8.96;1.8
+masa empanadilla;23410;Short crust pastry, raw;377;5.35;43.6;3.77;19.5;8.96;1.8
+masa hojaldre;23420;Puff pastry, raw;377;5.41;41.4;2.31;20.4;7.57;1.87
+masa pizza;37001;Pizza base, raw;240;7.05;44.2;1.4;3.45;0.25;2.2
+masa quebrada;23410;Short crust pastry, raw;377;5.35;43.6;3.77;19.5;8.96;1.8
+mascarpone;19584;Mascarpone cheese, from cow's milk;384.52;4.38;4;4;39;25.7;0
+mayonesa;11054;Mayonnaise (70% fat and more), prepacked;693.36;1.36;2.62;1.03;75.2;7.27;0.32
+mazapan;15201;Almond paste or marzipan, prepacked;432;5.8;70.3;60.1;13.5;1.05;2.8
+mejillon;10026;Mediterranean mussel, raw;68.7;10.7;2.77;;1.67;;0
+mejillon cocido;10013;Mussel, boiled/cooked in water;108;17.2;5.12;;2.09;0.37;0
+mejillon escabeche;10081;Mussels, in Catalan-style sauce or marinade (tomatoes), canned, drained;145;12.5;5;3.7;7.9;0.91;2
+mejillon natural;10028;Mussel, canned, drained;102;14.6;5.93;0.5;2.2;0.54;0
+melocoton;13043;Peach, pulp and peel, raw;46.49;1.08;9;8.16;0.33;0.03;1.6
+melocoton almibar;13730;Peach, canned in light syrup, drained;60.2;0.5;13.8;13.1;0;;1.5
+melon;13026;Melon, cantaloupe (ex Cavaillon or Charentais melon), pulp, raw;62.7;1.13;14.8;10.6;0;0;1.3
+melva;25995;Mackerel, grilled filet, canned, plain, drained;246;19.7;0.55;;18.3;4.27;0
+membrillo;13010;Quince, raw;60.34;0.51;13.4;6.3;0.1;0.01;1.9
+menestra;20101;Mixed vegetables, frozen, raw;65.1;2.26;5.71;2.18;2.65;0.62;4.7
+menta;11027;Mint, fresh;57.6;3.52;5.3;5.3;0.84;0.22;7.4
+merluza;26044;European hake, raw;82.6;17.6;0;0;1.35;0.22;0
+merluza rebozada;26029;Fish, breaded, frozen, raw;162;11;16.1;2.2;5.73;1.3;0.9
+mermelada;31006;Jam or marmalade (average);249;0.29;60.2;59;0.31;0.06;0.91
+mermelada fresa;31024;Jam, strawberry;251;0;60.5;60.1;0.5;0.11;0.7
+mermelada melocoton;31006;Jam or marmalade (average);249;0.29;60.2;59;0.31;0.06;0.91
+mero;26178;Grouper, raw;82.3;18.6;0;0;0.86;0.2;0
+mezcla quesos;12118;Emmental cheese, grated, from cow's milk;367;28.1;0;0;28.6;18.1;0
+miel;31008;Honey;329.04;0.56;81.7;79.8;0;0;0
+mijo;9330;Millet, whole;359;11;64.3;;4.21;0.72;8.5
+miso;20916;Miso;173.79;10.7;18.1;6.2;5.31;1.01;5.4
+mollete;7001;Bread, French bread, baguette;287;8.27;58.3;2.3;1.4;0.45;2.7
+mora;13029;Blackberry, raw;47.3;1.13;6.53;6.1;0.7;0.07;5.2
+morcilla;8703;Black pudding (blood sausage), refrigerated;313;12.2;4.5;1.12;27.1;9.57;1.42
+morcillo;6231;Beef, stewing meat, raw;164;24;0;0;7.5;2.7;0
+mortadela;30789;Mortadella;305;15;1.4;0;26.7;10.6;0
+mostaza;11013;Mustard;152;6.92;4.33;1.66;11.2;0.76;0
+mousse;;;;;;;;;
+mousse chocolate;39206;Chocolate mousse (milk-based), refrigerated;150;5.42;21.3;18.9;4.4;2.81;0
+mousse pato;8315;Duck mousse;395;10.1;7.07;2.05;36.1;13.7;0.45
+mozzarella;19590;Mozzarella cheese, from cow's milk;227;16.5;0.75;0.7;17.7;11.7;0
+mozzarella bufala;19591;Mozzarella cheese, from buffala's milk;260;14.5;0.24;0;22.3;15;0
+muesli;32128;Muesli, flakes (Bircher-style);382;10.6;68.5;11.9;4.83;0.83;11.4
+muslo;36002;Chicken, leg, meat and skin, raw;192;17.3;0;0;13.5;3.85;0
+muslo pollo;36002;Chicken, leg, meat and skin, raw;192;17.3;0;0;13.5;3.85;0
+nabo;20064;Turnip, peeled, raw;26.54;0.76;4.7;3.8;0.1;0.01;1.9
+nacho;38105;Corn chips or tortilla chips;495;6.56;59.5;2.62;24.7;9.98;4.19
+naranja;13034;Orange, pulp, raw;45.5;0.75;8.03;7.6;0;0;2.7
+nata;19415;Liquid cream 30% fat, UHT;297;2.49;1.94;1.94;30.7;21.4;0
+nata agria;19431;Thick cream, light, 15-20% fat, refrigerated;166;2.81;3;3;15.3;10.4;0
+nata cocina;19430;Liquid cream, light, 15-20% fat, UHT;194;2.62;2.89;2.89;18.7;12.7;0
+nata cocinar;19430;Liquid cream, light, 15-20% fat, UHT;194;2.62;2.89;2.89;18.7;12.7;0
+nata montada;19420;Whipped cream or Chantilly cream, under pressure, UHT;308;2.11;10.6;10.4;28.2;18.9;0
+nata montar;19415;Liquid cream 30% fat, UHT;297;2.49;1.94;1.94;30.7;21.4;0
+natilla;39230;Custard dessert, refrigerated (average);133;3.42;17.9;15.7;5.1;3.3;0.85
+navaja;10017;Clam, raw;80.5;11.5;2.66;0.16;2.65;0.21;0
+nectarina;13030;Nectarine, pulp and peel, raw;46.43;1.16;8.9;7.89;0.31;0.03;1.7
+nido;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+nido huevo;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+nispero;13000;Apricot, pitted, raw;45.9;0.81;9.01;6.7;0;0;1.7
+noodle;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+noodles;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+noqui;26264;Gnocchi, from potato, raw;176;4.66;35;3.18;1.42;0.3;2.2
+nuez;15005;Walnut, dried, husked;699.82;13.3;6.88;3;67.3;6.45;6.7
+nuez moscada;11048;Nutmeg;507;5.3;28.5;2.99;36.3;25.9;20.8
+nuez pecana;15026;Pecan nut;730.06;9.57;5.43;3.64;72.6;6.62;8.33
+nugget;25512;Poultry nuggets;239;13.1;16.2;1.07;13.2;2.42;1.7
+oblea empanadilla;23410;Short crust pastry, raw;377;5.35;43.6;3.77;19.5;8.96;1.8
+oregano;11035;Oregano, dried;265;9;26.4;4.09;4.28;1.55;42.5
+orejon;13001;Apricot, pitted, dried;239;2.88;59.1;34.3;0.5;0.19;8.3
+osobuco;6583;Veal, knuckle or shank, raw;118;21.3;0;0;3.66;1.11;0
+pajarita;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+pak;20167;Chinese cabbage (nappa cabbage or bok choy), raw;16.02;1.38;1.65;1.18;0.2;0.03;1.05
+pak choi;20167;Chinese cabbage (nappa cabbage or bok choy), raw;16.02;1.38;1.65;1.18;0.2;0.03;1.05
+paleta cocida;28911;Cooked pork shoulder, choice;121;18;1.93;1.35;4.5;1.4;0
+paleta curada;28845;Serrano dry-cured ham;235;30.4;0.76;0.36;12.3;5.2;0
+paletilla cordero;21504;Lamb, shoulder, raw;170;18.3;0.45;0;10.6;3.87;0
+palito cangrejo;26046;Surimi, on sticks, in slices or grated, crab flavour;125;8.31;11.8;2.1;4.92;0.46;0
+palito merluza;26029;Fish, breaded, frozen, raw;162;11;16.1;2.2;5.73;1.3;0.9
+palmito;20018;Palm heart, canned, drained;35.06;2.45;4.03;1.5;0.5;0.13;2.32
+pan;7001;Bread, French bread, baguette;287;8.27;58.3;2.3;1.4;0.45;2.7
+pan burger;7259;Rolls for hamburger/hotdog (buns), prepacked;293;9.07;49.7;5.88;5.35;0.88;3.3
+pan centeno;7125;Rye bread, and wheat;260;8.27;51.5;2.4;1;0.32;4.5
+pan hamburguesa;7259;Rolls for hamburger/hotdog (buns), prepacked;293;9.07;49.7;5.88;5.35;0.88;3.3
+pan integral;7110;Bread, wholemeal or integral bread (made with flour type 150);244;8.38;44.3;2.2;1.8;0.52;6.9
+pan molde;7200;Sandwich loaf;278;7.13;52.3;7.8;3.6;0.58;1.8
+pan molde integral;7111;Sandwich loaf, wholemeal;262;8.51;43.7;5.69;4.06;0.96;6.23
+pan perrito;7259;Rolls for hamburger/hotdog (buns), prepacked;293;9.07;49.7;5.88;5.35;0.88;3.3
+pan pita;7180;Pita bread;259;7.53;53;2.18;0.92;0.17;2.68
+pan rallado;7500;Breadcrumbs;374;11.6;70;6.9;3.77;0.94;4.5
+pan sin gluten;7130;Bread, gluten free;261;2.62;51.8;4.9;3.3;1.24;6.5
+pan tostado;7300;Rusk;409;9.8;76.6;6.8;5.9;1.98;3.1
+panceta;28002;Pork, belly, raw;253;17;0;;20.5;7.89;0
+panceta curada;28858;Pancetta, dried;342;20.2;0.75;0.43;28.8;12.5;0
+pancetta;28858;Pancetta, dried;342;20.2;0.75;0.43;28.8;12.5;0
+panecillo;7001;Bread, French bread, baguette;287;8.27;58.3;2.3;1.4;0.45;2.7
+panela;31017;Sugar, brown;389.68;0.12;97.3;95.5;0;0;0
+panga;27025;Nile perch, raw;82.4;19.1;0;0;0.68;0.22;0
+papaya;13035;Papaya, pulp, raw;42.2;0.75;8.53;8.1;0;0;1.8
+papilla;;;;;;;;;
+paraguayo;13043;Peach, pulp and peel, raw;46.49;1.08;9;8.16;0.33;0.03;1.6
+parmesano;12120;Parmesan cheese, from cow's milk;406;31.1;0;0;31;20.6;0
+parrillada verdura;20101;Mixed vegetables, frozen, raw;65.1;2.26;5.71;2.18;2.65;0.62;4.7
+pasa;13046;Raisin;321;3;73.2;70.3;0.9;0.31;4.2
+passata;20260;Tomato coulis, canned (tomato puree semi-reduced 11%);49.32;2.05;8.53;5.5;0.2;0.08;2.6
+pasta;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+pasta curry;11132;Curry sauce, prepacked;77.4;1.02;10.6;5.83;3.16;2.11;1.28
+pasta fresca;9815;Fresh egg pasta, raw;283;10.1;53.8;2.54;1.87;0.49;3.17
+pasta fresca gnocchi;26264;Gnocchi, from potato, raw;176;4.66;35;3.18;1.42;0.3;2.2
+pasta fresca ravioli;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+pasta fresca rellena;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+pasta fresca tortellini;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+pasta huevo;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+pasta integral;9870;Dried pasta, wholemeal, raw;353;11.8;67.6;1.8;2.2;0.38;6.1
+pasta rellena;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+pasta sesamo;15203;Tahini (sesame paste);620.6;17.7;13.8;0.49;53.4;7.48;7
+pasta tahini;15203;Tahini (sesame paste);620.6;17.7;13.8;0.49;53.4;7.48;7
+pasta tomate;20068;Tomato paste, concentrated, canned;99.2;4.4;17.1;13.3;0.53;0.09;4.2
+pastilla caldo;11174;Broth, stock or bouillon, poultry, dehydrated;233;11.3;20.8;5.38;11.5;6.75;0.58
+patata;4008;Potato, peeled, raw;80.5;2.16;16.2;0.78;0.18;0.04;1.8
+patata chip;4004;Potato, crisps, plain or flavoured;545;5.67;51.1;1.59;34.3;3.23;4.57
+patata cocida;4011;Potato, canned, drained;59.9;1.47;11.7;0.65;0.34;0.06;2.2
+patata frita;4004;Potato, crisps, plain or flavoured;545;5.67;51.1;1.59;34.3;3.23;4.57
+patata prefrita;4044;French fries or chips, frozen, pre-fried, raw, intended to be roasted/baked;154;2.41;23.4;0.35;5.09;1.56;2.58
+pate;8305;Pork liver pâté;355;10.8;2.91;1.38;33.3;11.6;0.2
+pato;36204;Duck, meat and skin, raw;284;17.4;2.75;0.2;22.6;7.47;0
+pavo;36301;Turkey, meat, raw;110;22.4;0.8;0.14;1.88;0.52;0
+pavo cocido;28964;Turkey cooked ham, in slices;104;20.9;1.29;1.08;1.67;0.54;0.39
+pavo loncha;28964;Turkey cooked ham, in slices;104;20.9;1.29;1.08;1.67;0.54;0.39
+pecana;15026;Pecan nut;730.06;9.57;5.43;3.64;72.6;6.62;8.33
+pechuga;36017;Chicken, breast, without skin, raw;110;23.4;0;0;1.5;0.44;0
+pechuga pavo;36304;Turkey, escalope, raw;109;24.1;0.51;0.32;1.22;0.29;0
+pechuga pavo cocida;28964;Turkey cooked ham, in slices;104;20.9;1.29;1.08;1.67;0.54;0.39
+pechuga pavo loncha;28964;Turkey cooked ham, in slices;104;20.9;1.29;1.08;1.67;0.54;0.39
+pechuga pollo;36017;Chicken, breast, without skin, raw;110;23.4;0;0;1.5;0.44;0
+pecorino;12120;Parmesan cheese, from cow's milk;406;31.1;0;0;31;20.6;0
+penne;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+pepinillo;11004;Gherkin, pickled in vinegar;19.4;1.06;0.78;0.6;0;0;1.5
+pepino;20019;Cucumber, pulp and peel, raw;15.6;0.64;2.54;1.67;0.11;0.04;0.6
+pera;13037;Pear, pulp and peel, raw;53.79;0.49;10.9;9.01;0.27;0.07;2.9
+pera almibar;13734;Pear, canned in light syrup, drained;64.9;0;13.9;11.5;0.4;;2.6
+perca;27025;Nile perch, raw;82.4;19.1;0;0;0.68;0.22;0
+perejil;11014;Parsley, fresh;43;3.71;3.48;0.95;0.63;0.1;4.3
+pescadilla;26095;Whiting, raw;79.3;18.8;0;0;0.47;0.1;0
+pescado rebozado;26029;Fish, breaded, frozen, raw;162;11;16.1;2.2;5.73;1.3;0.9
+pesto;11179;Sauce, pesto, prepacked;370;3.94;6.6;3.2;35.4;4.39;2.5
+pesto rojo;11210;Sauce, pesto rosso, prepacked;304.82;4.8;8.58;2.75;27;3.95;4.15
+petit;;;;;;;;;
+pez espada;26082;Swordfish, raw;130;18.9;0;0;5.97;;0
+philadelphia;12315;Uncured soft cheese, spreadable, around 25% fat, in a tub;255;5.36;4.24;2.82;23.9;16.4;0
+picada;6254;Beef, minced steak, 15% fat, raw;209;20.2;0.47;0;14.1;5.71;0
+picada ajo;11000;Garlic, fresh;111;5.31;18.6;1.2;0;0;5.8
+picada ajo perejil;11000;Garlic, fresh;111;5.31;18.6;1.2;0;0;5.8
+picada cerdo;30051;Sausage meat, pure pork, raw;273;15.4;5.25;;21.2;7.87;0
+picada pavo;28927;Poultry, minced meat;137;17.7;3.5;1.4;5.68;1.88;0.63
+picada pollo;28927;Poultry, minced meat;137;17.7;3.5;1.4;5.68;1.88;0.63
+picada ternera;6254;Beef, minced steak, 15% fat, raw;209;20.2;0.47;0;14.1;5.71;0
+picada vacuno;6254;Beef, minced steak, 15% fat, raw;209;20.2;0.47;0;14.1;5.71;0
+picatoste;7432;Croutons, plain, prepacked;495;8.38;59.1;4;24.1;4.3;2.6
+pico;7525;Grissini or bread stick;433;12.7;65.3;2.06;11.8;2.78;5.16
+pierna cordero;21502;Lamb, leg, raw;128;20;0.48;0;5.13;1.97;0
+pimenton;11049;Paprika;319;14.1;19.1;10.3;12.9;2.14;34.9
+pimienta;11015;Black pepper, powder;330;13.3;39.5;0.64;7.5;2.9;25.7
+pimienta blanca;11019;White pepper, powder;310;11.4;48.3;;2.11;0.63;26.2
+pimienta negra;11015;Black pepper, powder;330;13.3;39.5;0.64;7.5;2.9;25.7
+pimiento;20041;Sweet pepper, green, yellow or red, raw;26.83;0.8;4.55;2.7;0.27;0.07;1.5
+pimiento amarillo;20168;Sweet pepper, yellow, raw;30.7;0.94;4.73;4.3;0.3;0.11;1.2
+pimiento asado;20275;Sweet pepper, red, canned, drained;31.65;0.91;4.42;3.64;0.77;0.09;1.7
+pimiento piquillo;20275;Sweet pepper, red, canned, drained;31.65;0.91;4.42;3.64;0.77;0.09;1.7
+pimiento rojo;20087;Sweet pepper, red, raw;36.6;1.06;5.98;4.8;0;0;3.2
+pimiento verde;20085;Sweet pepper, green, raw;26;0.81;3.43;3;0;0;3.2
+pina;13002;Pineapple, pulp, raw;54.4;0;11.7;10.5;0;0;1.2
+pina almibar;13718;Pineapple, in light syrup, canned, drained;66.8;0;15.9;15.9;0;;1.6
+pina jugo;13716;Pineapple, in pineapple juice, canned, drained;57.2;0;13.6;12.8;0;;1.4
+pinon;15025;Pine nuts;685.04;13.7;6.31;5.21;65;5.53;10
+pipa;15045;Sunflower seed, grilled, salted;603.8;19.3;15.1;2.73;49.8;5.22;9
+pipa calabaza;15028;Cucurbitacea, seed;593.54;30.2;4.71;1.4;49.1;8.66;6
+pipa girasol;15045;Sunflower seed, grilled, salted;603.8;19.3;15.1;2.73;49.8;5.22;9
+pistacho;15044;Pistachio nut, grilled;594.8;18.4;18.6;7.74;47.4;5.52;10.1
+pisto;25018;Ratatouille cooked, prepacked;57.17;1.22;4.97;3.91;3.15;0.47;2.03
+pizza;25516;Pizza (average);233;10.7;27.3;2.93;8.39;3.93;2.38
+placa canelon;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+placa lasana;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+platano;13005;Banana, pulp, raw;90.5;1.06;19.7;15.6;0;0;2.7
+platano macho;53100;Plantain banana, raw;131.63;1.28;29.6;;0.39;0.14;2.3
+pluma;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+pluma cerdo;28001;Pork, shoulder, raw;178;18.9;0.38;0;11.2;4.41;0
+polenta;9614;Polenta or Maize/corn semolina, pre-cooked, dried;350;7.88;74;;1.8;;3.2
+pollo;36016;Chicken, meat and skin, raw;173;20.2;0.3;0.2;10.1;2.81;0
+pollo entero;36016;Chicken, meat and skin, raw;173;20.2;0.3;0.2;10.1;2.81;0
+pollo troceado;36016;Chicken, meat and skin, raw;173;20.2;0.3;0.2;10.1;2.81;0
+pomelo;13040;Grapefruit, pulp, raw;39.8;0;8.02;6.6;0;0;0.8
+postre;;;;;;;;;
+pota;10001;Squid, raw;77;14.4;2.17;0;1.19;0.28;0
+preparado lacteo;;;;;;;;;
+preparado paella;10080;Seafood, cooked, frozen;79.5;13.5;2.83;0;1.57;0.45;0
+presa;28001;Pork, shoulder, raw;178;18.9;0.38;0;11.2;4.41;0
+provolone;12716;Provolone cheese, from cow's milk;340;25.6;0;0;26.6;17.1;0
+puerro;20039;Leek, raw;32.3;1.49;4.9;3.15;0.25;0.05;2.27
+pulpo;10018;Octopus, common, raw;60.1;12.9;0.97;0;0.5;0.16;0
+pulpo cocido;10079;Octopus, common, cooked;156;29.8;4.4;0;2.08;0.45;0
+pure patata;4022;Potato flakes, dehydrated, plain;361;8.04;76.1;2.35;0.46;0.15;10.3
+pure verdura;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+quesito;12310;Processed cheese, around 20% fat, in wedges or cubes;242;10.7;6.38;0;19.3;12.9;0
+queso;12999;Cheese (average);338;21.8;0.56;0.27;27.4;18.2;0
+queso azul;12520;Blue cheese, from cow's milk;333;19.9;0;0;28.3;17.7;0
+queso batido;19639;Drained soft fresh cheese, 0% fat;35.64;4.47;4.44;3.99;0;0;0
+queso brie;12020;Brie cheese, from cow's milk;297;17.3;0;0;25.5;16.3;0
+queso burgos;19585;Ricotta cheese;158.26;8.79;4;2.25;11.9;8.08;0
+queso cabra;12803;Cheese, from goat's milk;315;20.4;0;0;26.2;18;0
+queso camembert;12001;Camembert cheese, from cow's milk;280;19.5;0;0;22.5;15.8;0
+queso cheddar;12726;Cheddar cheese, from cow's milk;399;24;0;0;33.8;19.5;0
+queso crema;12315;Uncured soft cheese, spreadable, around 25% fat, in a tub;255;5.36;4.24;2.82;23.9;16.4;0
+queso curado;12100;Hard cheese (average);390;28;0;0.01;30.8;20.1;0
+queso edam;12729;Edam cheese, from cow's milk;329;25.5;0;0;25.5;16.9;0
+queso emmental;12115;Emmental cheese, from cow's milk;373;27.9;0;0;28.8;19.7;0
+queso feta;12066;Feta cheese, PDO;285;15.1;0.65;0;24.3;16.8;0
+queso fresco;19585;Ricotta cheese;158.26;8.79;4;2.25;11.9;8.08;0
+queso fresco batido;19639;Drained soft fresh cheese, 0% fat;35.64;4.47;4.44;3.99;0;0;0
+queso fundido;12300;Processed cheese, in slices;246;14.1;5.34;4.95;18.5;12.3;0
+queso gorgonzola;12524;Gorgonzola cheese, from cow's milk;312;19;0;0;26.4;16.9;0
+queso gouda;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+queso grana padano;12123;Grana Padano cheese, from cow's milk;396;34.1;0;0;29.2;19.5;0
+queso gruyere;12114;Gruyere cheese, from cow's milk;423;28.4;0;0;34.6;19.8;0
+queso havarti;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+queso loncha;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+queso loncha fundido;12300;Processed cheese, in slices;246;14.1;5.34;4.95;18.5;12.3;0
+queso maasdam;12741;Firm cheese, around 27% fat, Maasdam-type cheese;359;25.5;0;0;28.4;19.5;0
+queso manchego;12119;Ossau-Iraty cheese, from ewe's milk;428;24.2;0;0;37;24.4;0
+queso mascarpone;19584;Mascarpone cheese, from cow's milk;384.52;4.38;4;4;39;25.7;0
+queso mozzarella;19590;Mozzarella cheese, from cow's milk;227;16.5;0.75;0.7;17.7;11.7;0
+queso oveja;12827;Semi-hard cheese, from ewe's milk;384;23.9;0;0;32.3;21.3;0
+queso parmesano;12120;Parmesan cheese, from cow's milk;406;31.1;0;0;31;20.6;0
+queso pecorino;12120;Parmesan cheese, from cow's milk;406;31.1;0;0;31;20.6;0
+queso polvo;12120;Parmesan cheese, from cow's milk;406;31.1;0;0;31;20.6;0
+queso porcion;12310;Processed cheese, around 20% fat, in wedges or cubes;242;10.7;6.38;0;19.3;12.9;0
+queso provolone;12716;Provolone cheese, from cow's milk;340;25.6;0;0;26.6;17.1;0
+queso rallado;12118;Emmental cheese, grated, from cow's milk;367;28.1;0;0;28.6;18.1;0
+queso roquefort;12500;Roquefort cheese, from ewe's milk;384;19.5;0;0;33.9;24.9;0
+queso semicurado;12827;Semi-hard cheese, from ewe's milk;384;23.9;0;0;32.3;21.3;0
+queso tierno;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+queso untable;12315;Uncured soft cheese, spreadable, around 25% fat, in a tub;255;5.36;4.24;2.82;23.9;16.4;0
+queso untar;12315;Uncured soft cheese, spreadable, around 25% fat, in a tub;255;5.36;4.24;2.82;23.9;16.4;0
+queso viejo;12100;Hard cheese (average);390;28;0;0.01;30.8;20.1;0
+quinoa;9340;Quinoa, raw;358;13.2;58.1;;6.07;0.71;7
+rabanito;20045;Radish, raw;14.5;0.94;1.53;1.1;0;0;1.4
+rabano;20045;Radish, raw;14.5;0.94;1.53;1.1;0;0;1.4
+rabo;6311;Beef, oxtail, raw;203;21.5;0.23;0;12.9;4.41;0
+ragut;6231;Beef, stewing meat, raw;164;24;0;0;7.5;2.7;0
+ralladura limon;13125;Lemon zest, raw;51.02;1.38;5.4;4.17;0.3;0.04;10.6
+rape;26208;Anglerfish (Lophius budegassa), raw;70.2;16.7;0;0;0.37;0.08;0
+ravioli;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+raya;26052;Ray, raw;89.9;21.4;0;0;0.47;0.12;0
+redondo ternera;6102;Beef, round, raw;148;21.3;0;0;7.05;2.72;0
+remolacha;20091;Beetroot, raw;50.62;1.74;9.1;6.76;0.24;0.04;2.55
+repollo;20069;Green cabbage, raw;27.65;2.53;1.92;1.92;0.41;0.05;3.08
+requeson;19585;Ricotta cheese;158.26;8.79;4;2.25;11.9;8.08;0
+ricotta;19585;Ricotta cheese;158.26;8.79;4;2.25;11.9;8.08;0
+rodaballo;26201;Turbot, raw, farmed;109;18.3;0;0;3.94;0.57;0
+rodaja atun;26053;Tuna, raw;144;24;0;0;5.38;1.19;0
+romanesco;20280;Romanesco cauliflower or romanesco broccoli, raw;28.82;2.93;2.2;2.2;0.4;0.05;2.35
+romero;11036;Rosemary, dried;328;4.88;21.5;;15.2;7.37;42.6
+ron;1004;Rum;256;0;0;0;0;0;0
+roquefort;12500;Roquefort cheese, from ewe's milk;384;19.5;0;0;33.9;24.9;0
+rosquilleta;7525;Grissini or bread stick;433;12.7;65.3;2.06;11.8;2.78;5.16
+rucula;20217;Roman rocket, raw;27.86;2.58;2.1;2.05;0.66;0.09;1.6
+rulo cabra;12812;Cheese, buche, from goat's milk;285;18.8;0;0;23.3;16.2;0
+sal;11017;Salt, white (sea, igneous or rock), no enrichment;0;0;0;0;0;0;0
+salami;30350;Salami;451;17.7;1.05;0;41.8;16.2;0
+salchicha;30134;Frankfurter sausage;271;13.7;1.24;1;23.4;9;0
+salchicha fresca;30110;Toulouse sausage, raw;327;13.2;1;1;30;11.3;0
+salchicha pavo;30131;Poultry sausage;236;14;1.82;1.01;18.9;5.34;0
+salchicha pollo;30131;Poultry sausage;236;14;1.82;1.01;18.9;5.34;0
+salchichon;30300;Dry sausage;418;24.2;2.41;1.2;34.5;11.3;0.73
+salmon;26036;Salmon, raw, farmed;194;20.5;0;0;12.4;2.15;0
+salmon ahumado;26037;Salmon, smoked;178;22;0.91;0;9.49;2.06;0
+salmon natural;26119;Salmon, canned, drained;180;20.5;1.5;;10.2;1.68;0
+salmonete;26085;Surmullet or red mullet, raw;158;18.4;0;0;9.37;2.72;0
+salmorejo;25967;Soup, gazpacho, cold, prepacked;32.8;0.65;3.38;2.32;1.62;0.27;1.04
+salsa;11184;Sauce (average);262.41;1.3;6.04;4.57;25.7;2.76;0.87
+salsa agridulce;11163;Sweet and sour sauce, prepacked;86.34;0.55;20.1;15.9;0.2;0.06;0.97
+salsa barbacoa;11100;Barbecue sauce, prepacked;136;0.56;30.3;27.5;0.6;0.1;1.2
+salsa bolonesa;11114;Tomato sauce, with meat or Bolognese sauce, prepacked;93.83;4.22;7.27;4.74;4.81;1.78;2.29
+salsa carbonara;11128;Carbonara sauce (cream sauce with lardoons), prepacked;159.98;5.17;4.7;1;12.8;8.25;2.65
+salsa cesar;11187;Salad dressing, prepacked;303.44;0.86;5.3;4.06;30.9;3.22;0.35
+salsa curry;11132;Curry sauce, prepacked;77.4;1.02;10.6;5.83;3.16;2.11;1.28
+salsa pesto;11179;Sauce, pesto, prepacked;370;3.94;6.6;3.2;35.4;4.39;2.5
+salsa picante;11112;Harissa (hot spicy sauce), prepacked;76.38;2.72;7.3;;2.9;0.47;5.1
+salsa soja;11104;Soy sauce, prepacked;45.5;7.08;3.64;1.32;0.1;0.01;0.86
+salsa teriyaki;11301;Teriyaki sauce, prepacked;89.02;3.82;16;13.2;1.06;0.3;0.1
+salsa tomate;11107;Tomato sauce, with onions, prepacked;78.8;1.52;7.69;5.44;4.18;0.49;2.17
+salteado verdura;20101;Mixed vegetables, frozen, raw;65.1;2.26;5.71;2.18;2.65;0.62;4.7
+salvia;11037;Sage, dried;320;10.6;20.4;1.71;12.8;7.03;40.3
+san jacobo;25089;Veal escalope cordon bleu (topped with a ham slice and Gruyere sauce), prepacked;226;14;14.6;2.2;12.2;3.2;0.78
+sandia;13036;Watermelon, pulp, raw;38.9;0.69;8.33;7.9;0;0;0.5
+sardina;26065;European pilchard or sardine, raw;163;19.5;0;0;9.48;2.4;0
+sardina aceite;26034;European pilchard or sardine, in oil, canned, drained;207;24.4;0.49;0;12;2.56;0
+sardina aceite oliva;26040;European pilchard or sardine, in olive oil, canned, drained;202;24.3;1.06;0;11.2;3.13;0
+sardinilla;26040;European pilchard or sardine, in olive oil, canned, drained;202;24.3;1.06;0;11.2;3.13;0
+sardinilla tomate;26035;European pilchard or sardine, in tomato sauce, canned, drained;193;20.2;1.38;0.7;11.6;3.04;1.05
+sazonador;11081;Spice (average);346;12.3;37.7;2.14;10.4;4.84;25.9
+secreto;28001;Pork, shoulder, raw;178;18.9;0.38;0;11.2;4.41;0
+seitan;25598;Seitan;134;20.6;6.74;0.81;2.5;0.38;0.9
+semilla chia;15047;Seeds, chia, dried;441.98;16.5;7.72;;30.7;3.33;34.4
+semilla lino;15034;Flaxseed;491.2;20.2;6.6;1.55;36.6;3.17;27.3
+semilla sesamo;15010;Sesame seed;586.9;17.6;9.85;0.3;49.7;7.09;14.9
+semola;9610;Durum wheat semolina, raw;352;10.9;71.6;1;1.25;0.21;3.37
+sepia;10016;Cuttlefish, raw;76.3;16.2;0.51;0;1.05;0.35;0
+sesamo;15010;Sesame seed;586.9;17.6;9.85;0.3;49.7;7.09;14.9
+seta;20010;Mushroom, all types, raw;21.7;2.37;1.88;1.43;0.23;0.06;1.72
+sidra;5008;Beer, low alcohol-content (3° alcohol);35.33;0.31;4.62;0.09;0;0;0
+sirope;31089;Syrup, agave;316.9;0;78.1;70.2;0.5;0.25;0
+sirope agave;31089;Syrup, agave;316.9;0;78.1;70.2;0.5;0.25;0
+sirope arce;31034;Syrup, maple;269.1;0.04;67.1;62.6;0.06;0.01;0
+snack;38399;Salty snacks;486;9.2;60.3;3.82;22.3;9.48;3.41
+snack queso;12736;Gouda cheese, from cow's milk;374;23.2;0;0;31.5;20.3;0
+sobrasada;30315;Spicy pork sausage with red pepper, no precision;433;23.5;3.05;2.01;36.1;14.3;0.93
+sofrito;11107;Tomato sauce, with onions, prepacked;78.8;1.52;7.69;5.44;4.18;0.49;2.17
+soja;20901;Soybean, whole grain;432;34.5;20.8;7.33;19.2;2.72;13
+soja germinada;20183;Mung bean, sprouted or soy spouts, raw;27.28;2.57;3.4;3.4;0;0;1.7
+soja texturizada;20591;Soy protein, textured, rehydrated;150;18.6;7.03;3.65;2.9;0.47;5.61
+solomillo;28201;Pork tenderloin, lean, raw;117;21.2;0;0;3.6;1.43;0
+solomillo cerdo;28201;Pork tenderloin, lean, raw;117;21.2;0;0;3.6;1.43;0
+solomillo pavo;36304;Turkey, escalope, raw;109;24.1;0.51;0.32;1.22;0.29;0
+solomillo pollo;36017;Chicken, breast, without skin, raw;110;23.4;0;0;1.5;0.44;0
+solomillo ternera;6116;Beef, tenderloin, raw;132;21.6;0.22;0;4.95;2.06;0
+sopa;25903;Soup, mixed vegetables, prepacked, to be reheated;39.4;0.76;5.05;1.72;1.56;0.55;1.1
+spaghetti;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+spaghetti integral;9870;Dried pasta, wholemeal, raw;353;11.8;67.6;1.8;2.2;0.38;6.1
+surimi;26046;Surimi, on sticks, in slices or grated, crab flavour;125;8.31;11.8;2.1;4.92;0.46;0
+tabasco;11112;Harissa (hot spicy sauce), prepacked;76.38;2.72;7.3;;2.9;0.47;5.1
+taco bacon;28720;Smoked lardoons, raw;275;16.7;0.96;0.8;22.6;8;0.34
+taco jamon;28845;Serrano dry-cured ham;235;30.4;0.76;0.36;12.3;5.2;0
+tagliatelle;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+tahini;15203;Tahini (sesame paste);620.6;17.7;13.8;0.49;53.4;7.48;7
+tallarin;9810;Dried pasta, raw;336;11.5;65.8;2.12;1.79;0.37;3
+tallarin huevo;9821;Dried egg pasta, raw;381;14;68;2.19;4.72;1.34;3.15
+ternera;6231;Beef, stewing meat, raw;164;24;0;0;7.5;2.7;0
+tilapia;27019;Tilapia, raw;91.6;18.1;0;0;2.13;0.56;0
+tirabeque;20173;Snow pea, raw;44.81;3.08;6.2;4;0.27;0.04;2.63
+tocino;28470;Pork, back fat, rindless, raw;744;4.51;0.1;0.1;80.6;28.7;0
+tofu;20904;Tofu, plain;148;13.4;2.87;0.57;8.5;1.35;0
+tofu ahumado;20912;Tofu, smoked;164;14.9;2.91;0.85;9.5;1.53;0
+tomate;20047;Tomato, raw;19.3;0.86;2.49;2.48;0.26;0.06;1.2
+tomate cherry;20172;Tomato, cherry, raw;33.7;1.31;5.62;4.8;0;0;1.2
+tomate concentrado;20068;Tomato paste, concentrated, canned;99.2;4.4;17.1;13.3;0.53;0.09;4.2
+tomate entero pelado;20048;Tomato, peeled, canned, drained;18.3;1.07;1.89;1.88;0.28;0.04;1.27
+tomate frito;11107;Tomato sauce, with onions, prepacked;78.8;1.52;7.69;5.44;4.18;0.49;2.17
+tomate passata;20260;Tomato coulis, canned (tomato puree semi-reduced 11%);49.32;2.05;8.53;5.5;0.2;0.08;2.6
+tomate pelado;20048;Tomato, peeled, canned, drained;18.3;1.07;1.89;1.88;0.28;0.04;1.27
+tomate rallado;20169;Tomato pulp, canned;26.1;1.2;3.63;3.2;0;0;1.8
+tomate seco;20189;Tomato, dried;281.51;14.2;43.3;37.6;2.99;0.46;12.3
+tomate triturado;20169;Tomato pulp, canned;26.1;1.2;3.63;3.2;0;0;1.8
+tomate troceado;20169;Tomato pulp, canned;26.1;1.2;3.63;3.2;0;0;1.8
+tomillo;11038;Thyme, dried;285;9.11;26.9;1.71;7.43;2.73;37
+torrezno;28002;Pork, belly, raw;253;17;0;;20.5;7.89;0
+tortellini;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+tortelloni;25181;Fresh pasta, stuffed with cheese (e.g. ravioli, prepacked, raw;268;11.3;37.3;3.83;7.69;4.28;2.23
+tortilla avena;7815;Wheat tortilla wrap, to be filled;327;8.34;52.1;1.55;8.2;3.85;3.85
+tortilla maiz;7813;Corn tortilla wrap, to be filled;313;9.06;54.7;2.6;5.8;0.78;2.8
+tortilla patata;22510;Spanish-style tortilla with onions (omelette with potatoes and onions), prepacked;165;5.56;11.7;1.22;9.9;1.55;2.7
+tortilla trigo;7815;Wheat tortilla wrap, to be filled;327;8.34;52.1;1.55;8.2;3.85;3.85
+tortita arroz;7352;Puffed rice textured bread, wholemeal;385;7.32;80.5;0.73;3;0.54;2.9
+tortita maiz;7813;Corn tortilla wrap, to be filled;313;9.06;54.7;2.6;5.8;0.78;2.8
+tortita trigo;7815;Wheat tortilla wrap, to be filled;327;8.34;52.1;1.55;8.2;3.85;3.85
+tostada;7300;Rusk;409;9.8;76.6;6.8;5.9;1.98;3.1
+trigo tierno;9080;Wheat, whole, pre-cooked, raw;359;13.7;67.7;0.83;1.83;0.37;6.67
+trucha;27009;Rainbow trout, raw, farmed;132;19;0;0;6.24;1.15;0
+trucha ahumada;27029;Trout, farmed, smoked;180;23.4;0.69;0;9.27;1.71;0
+turron;31033;Nougat;509.72;7.88;62.5;58;25.2;1.61;0.7
+uva;13112;Grape, raw;68.92;0.72;15.7;15.5;0.16;0.05;0.9
+uva pasa;13046;Raisin;321;3;73.2;70.3;0.9;0.31;4.2
+vacuno;6231;Beef, stewing meat, raw;164;24;0;0;7.5;2.7;0
+varita;26029;Fish, breaded, frozen, raw;162;11;16.1;2.2;5.73;1.3;0.9
+varita merluza;26029;Fish, breaded, frozen, raw;162;11;16.1;2.2;5.73;1.3;0.9
+verdura;20101;Mixed vegetables, frozen, raw;65.1;2.26;5.71;2.18;2.65;0.62;4.7
+vieira;10045;Scallop, without coral, raw;83.6;17.9;1.15;0;0.84;0.09;0
+vinagre;11018;Vinegar;22.6;0.04;0.62;0.04;0.1;0;0
+vinagre balsamico;11091;Vinegar, balsamic;125;0.69;25.8;19.1;0;0;0.5
+vinagre manzana;11090;Vinegar, cider;3.72;0;0.93;0.4;0;0;0
+vinagre modena;11091;Vinegar, balsamic;125;0.69;25.8;19.1;0;0;0.5
+vinagre vino;11220;Vinegar from red wine;21.6;0;0;0;0;;0
+vino;5210;Wine (average);84.22;0.09;3.29;1.37;0;0;0
+vino blanco;5215;Wine, white, dry;70.41;0;4.04;0.17;0;0;0
+vino tinto;5214;Wine, red;82.1;0.07;2.63;0.62;0;0;0
+wrap;7815;Wheat tortilla wrap, to be filled;327;8.34;52.1;1.55;8.2;3.85;3.85
+yema;22002;Egg yolk, raw;307;15.5;1.09;0.56;26.7;8.47;0
+yema huevo;22002;Egg yolk, raw;307;15.5;1.09;0.56;26.7;8.47;0
+yogur;19593;Yogurt, fermented milk or dairy specialty, plain;45.5;3.96;2.65;2.65;1.5;1;0
+yogur azucarado;19599;Yogurt, fermented milk or dairy specialty, plain, w sugar;84.3;3.48;12.5;12.5;1.95;1.29;0
+yogur desnatado;19594;Yogurt, fermented milk or dairy specialty, plain, fat free;39.4;4.82;4.1;4.1;0.06;0.04;0
+yogur fresa;19587;Yogurt, fermented milk or dairy specialty, w fruits, with sugar;95.7;3.61;14.2;13.6;2.4;1.54;0.22
+yogur griego;19860;Yogurt, Greek-style, plain;113.1;3.32;4.21;3.9;9.22;6.22;0
+yogur griego natural;19860;Yogurt, Greek-style, plain;113.1;3.32;4.21;3.9;9.22;6.22;0
+yogur natural;19593;Yogurt, fermented milk or dairy specialty, plain;45.5;3.96;2.65;2.65;1.5;1;0
+yogur sabor;19577;Yogurt, fermented milk or dairy specialty, flavoured, w sugar, with cream;115.14;3.08;13.4;12.4;5.45;4.18;0.08
+yuca;54031;Cassava or manioc, roots, raw;157;1.31;36.3;1.7;0.29;0.07;1.8
+zanahoria;20009;Carrot, raw;40.2;0.63;7.59;6;0;0;2.7
+zumo lima;2031;Lime juice, pure juice;8.93;0.25;1.24;1.24;0.23;0.03;0.45
+zumo limon;2028;Lemon juice, pure juice;29.41;0.4;6.1;2.4;0.29;0.04;0.4
+zumo manzana;2074;Apple juice, pure juice;48.9;0.17;11.4;10.9;0.14;0.05;0.23
+zumo naranja;2070;Orange juice, pure juice;45.4;0.61;9.61;9.61;0.11;0.05;0.28
+zumo pina;2073;Pineapple juice, pure juice;52.9;0.41;12.1;12.1;0.07;0.03;0.22
+zumo tomate;2053;Tomato juice, pure juice (average);21.7;0.88;3.72;3.72;0.14;0.04;0.4

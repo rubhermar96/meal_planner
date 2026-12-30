@@ -13,17 +13,17 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
 from django.db import connection
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from recipes.models import Ingredient, Meal, RecipeIngredient
 from users.models import PlanningGroup
-from . import catalogo
-from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
+from . import catalogo, etiquetas, nutricion
+from .models import EquivalenciaIngrediente, EtiquetaNutricional, Producto, Proveedor, TipoProducto
 from .proveedores import ErrorDeProveedor, ProveedorMercadona
-from .servicio import emparejar, sincronizar_catalogo, vincular_ingredientes_con_tipos
+from .servicio import emparejar, guardar_producto, sincronizar_catalogo, vincular_ingredientes_con_tipos
 
 
 def resultados(respuesta):
@@ -492,7 +492,9 @@ class TiposDeProductoTests(APITestCase):
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
-class CosteDeRecetasTests(APITestCase):
+class CasaConPaella(APITestCase):
+    """Una receta de arroz y pollo, con sus productos en el catálogo."""
+
     def setUp(self):
         self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
         self.otro = User.objects.create_user('otro', 'otro@correo.com', 'ClaveSegura123')
@@ -519,17 +521,21 @@ class CosteDeRecetasTests(APITestCase):
     def _costes(self, grupo=None):
         return self.client.get(f'/api/precios/recetas/?group={(grupo or self.casa).id}')
 
+
+class CosteDeRecetasTests(CasaConPaella):
     def test_cuenta_la_parte_que_se_gasta_por_persona(self):
         # 0,40 de arroz y 3 de pollo entre cuatro. Ni el agua ni la sal.
-        self.assertEqual(self._costes().json(), {str(self.receta.id): {'por_persona': 0.85, 'sin_precio': []}})
+        # (400 g de arroz × 352 + 500 de pollo × 173) / 4
+        self.assertEqual(self._costes().json(), {
+            str(self.receta.id): {'por_persona': 0.85, 'sin_precio': [], 'kcal': 568}})
 
     def test_lo_que_no_se_sabe_se_dice_y_si_es_mucho_no_se_da_cifra(self):
         una = self._receta(self.yo, 'Una', 1, ('Arroz', 100, 'gramos'), ('Pollo', 100, 'gramos'), ('Unicornio', 1, 'unidades'))
         media = self._receta(self.yo, 'Media', 1, ('Arroz', 100, 'gramos'), ('Unicornio', 1, 'unidades'))
         self._receta(self.yo, 'Nada', 1, ('Sal', 0, 'al gusto'))
         costes = self._costes().json()
-        self.assertEqual(costes[str(una.id)], {'por_persona': 0.7, 'sin_precio': ['Unicornio']})
-        self.assertEqual(costes[str(media.id)], {'por_persona': None, 'sin_precio': ['Unicornio']})
+        self.assertEqual(costes[str(una.id)], {'por_persona': 0.7, 'sin_precio': ['Unicornio'], 'kcal': 525})
+        self.assertEqual(costes[str(media.id)], {'por_persona': None, 'sin_precio': ['Unicornio'], 'kcal': None})
         self.assertEqual(len(costes), 3)
 
     def test_el_desglose_dice_el_producto_y_se_puede_cambiar(self):
@@ -579,3 +585,119 @@ class CosteDeRecetasTests(APITestCase):
         for i in range(5):
             self._receta(self.yo, f'R{i}', 2, ('Arroz', 400, 'gramos'), ('Pollo', 500, 'gramos'))
         self.assertEqual(consultas(), pocas)
+
+
+class TablaDeAlimentosTests(SimpleTestCase):
+    """Qué fila de la tabla le toca a cada nombre."""
+
+    def _nombre(self, texto):
+        alimento = nutricion.en_la_tabla(texto)
+        return alimento and alimento.nombre
+
+    def test_el_mas_concreto_y_por_lo_primero_que_se_lee(self):
+        for texto, esperado in {
+            'Arroz redondo Hacendado': 'arroz', 'Arroz integral largo Hacendado': 'arroz integral',
+            'Atún claro en aceite de oliva Hacendado': 'atun aceite oliva', 'Tomate frito con aceite de oliva': 'tomate frito',
+            'Filetes de pechuga de pollo': 'pechuga pollo', 'Lomo de bacalao': 'lomo bacalao', 'Lomo de cerdo': 'lomo cerdo',
+            'Garbanzo cocido Hacendado': 'garbanzo cocido', 'Mantequilla sin sal añadida': 'mantequilla',
+            'Yogur natural 0% azúcares': 'yogur natural', 'TOMATES': 'tomate', 'Unicornio': None, '': None,
+        }.items():
+            with self.subTest(texto=texto):
+                self.assertEqual(self._nombre(texto), esperado)
+
+    def test_lo_que_no_se_sabe_no_se_confunde_con_otra_cosa(self):
+        for texto in ('Batido sabor fresa', 'Bebida láctea natural 0% azúcares', 'Empanadillas de atún', 'Ensalada de pasta'):
+            with self.subTest(texto=texto):
+                self.assertIsNone(self._nombre(texto))
+
+    def test_la_tabla_es_creible(self):
+        filas = {a.nombre: a.valores for de_una in nutricion._tabla().values() for a in de_una if a.valores['kcal'] is not None}
+        self.assertGreater(len(filas), 800)
+        for nombre, v in filas.items():
+            with self.subTest(nombre):
+                self.assertTrue(0 <= v['kcal'] <= 905)
+                self.assertLessEqual(v['proteinas'] + v['hidratos'] + v['grasas'], 105)
+
+
+class NutricionTests(CasaConPaella):
+    """Calorías y nutrientes, con los mismos productos que el coste."""
+
+    ETIQUETA = {'product_name': 'Arroz redondo', 'brands': 'Hacendado', 'nutriments': {
+        'energy-kcal_100g': 349, 'proteins_100g': '7.0', 'carbohydrates_100g': 78, 'fat_100g': 0.7, 'saturated-fat_100g': 0.2}}
+
+    def _desglose(self):
+        return self.client.get(f'/api/precios/recetas/{self.receta.id}/?group={self.casa.id}').json()
+
+    def _buscar(self, etiqueta, ean='8402001000001'):
+        """Busca los valores exactos con esa respuesta de los otros servicios."""
+        with patch.object(ProveedorMercadona, 'codigo_de_barras', return_value=ean) as codigo, \
+             patch('precios.etiquetas._pedir', side_effect=etiqueta if callable(etiqueta) else lambda _: etiqueta):
+            respuesta = self.client.post(f'/api/precios/recetas/{self.receta.id}/buscar_etiquetas/',
+                                         {'group': self.casa.id}, format='json')
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        return respuesta.json()['encontrados'], codigo.call_count
+
+    def test_el_desglose_trae_lo_que_aporta_cada_cosa(self):
+        datos = self._desglose()
+        arroz, pollo = (l['nutricion'] for l in datos['lineas'])
+        self.assertEqual((arroz['valores']['kcal'], arroz['exacto']), (1408, False))
+        self.assertAlmostEqual(pollo['valores']['grasas'], 5 * nutricion.en_la_tabla('Pollo').valores['grasas'])
+        self.assertTrue(datos['por_buscar'])
+
+    def test_el_aceite_de_freir_no_se_come_entero(self):
+        def kcal(mililitros):
+            receta = self._receta(self.yo, f'Tortilla {mililitros}', 2, ('Aceite de oliva', mililitros, 'mililitros'))
+            datos = self.client.get(f'/api/precios/recetas/{receta.id}/?group={self.casa.id}').json()
+            return datos['lineas'][0]['nutricion']['valores']['kcal']
+
+        self.assertAlmostEqual(kcal(30), 30 * 0.92 * 9)
+        self.assertAlmostEqual(kcal(60), 60 * 0.92 * 9)
+        self.assertAlmostEqual(kcal(500), 60 * 0.92 * 9)
+
+    def test_otro_producto_da_otros_valores(self):
+        integral = self._producto('9', 'Arroz integral', '2.00', 1)
+        antes = self._desglose()['lineas'][0]['nutricion']['valores']['fibra']
+        emparejar(Ingredient.objects.get(name='Arroz', user=self.yo), integral)
+        self.assertGreater(self._desglose()['lineas'][0]['nutricion']['valores']['fibra'], antes)
+
+    def test_el_valor_exacto_manda_y_se_busca_una_sola_vez(self):
+        self.assertEqual(self._buscar(self.ETIQUETA), (1, 2))      # El pollo no se llama "arroz"
+        datos = self._desglose()
+        self.assertEqual((datos['lineas'][0]['nutricion']['valores']['kcal'], datos['lineas'][0]['nutricion']['exacto']), (1396, True))
+        self.assertEqual((datos['lineas'][1]['nutricion']['exacto'], datos['por_buscar']), (False, False))
+        self.assertEqual(self._buscar(self.ETIQUETA), (0, 0))
+
+    def test_si_el_otro_servicio_no_responde_se_deja_para_luego(self):
+        def caido(_):
+            raise ErrorDeProveedor('no responde')
+        self.assertEqual(self._buscar(caido), (0, 1))
+        self.assertFalse(EtiquetaNutricional.objects.exists())
+        self.assertTrue(self._desglose()['por_buscar'])
+
+    def test_no_se_fia_de_etiquetas_raras(self):
+        def con(**cambios):
+            return {**self.ETIQUETA, 'nutriments': {**self.ETIQUETA['nutriments'], **cambios}}
+        malas = {
+            'en kilojulios': con(**{'energy-kcal_100g': 1460}), 'coma mal puesta': con(proteins_100g=70),
+            'negativo': con(fat_100g=-1), 'incompleta': con(fat_100g=None), 'no cuadra': con(**{'energy-kcal_100g': 120}),
+        }
+        for nombre, etiqueta in malas.items():
+            with self.subTest(nombre):
+                self.assertIsNone(etiquetas._valores(etiqueta))
+        self.assertIsNotNone(etiquetas._valores(self.ETIQUETA))
+
+    def test_un_codigo_interno_de_otra_tienda_no_vale(self):
+        self.assertFalse(etiquetas._es_el_mismo(self.arroz, '2105100037241', {'product_name': 'Arroz', 'brands': 'Otra'}))
+        self.assertTrue(etiquetas._es_el_mismo(self.arroz, '2105100037241', {'product_name': 'Arroz', 'brands': 'Mercadona'}))
+        self.assertFalse(etiquetas._es_el_mismo(self.arroz, '8402001000001', {'product_name': 'Galletas Hacendado', 'brands': 'Hacendado'}))
+
+    def test_actualizar_el_catalogo_no_borra_las_etiquetas(self):
+        self._buscar(self.ETIQUETA)
+        guardar_producto({'proveedor': Proveedor.MERCADONA, 'id_externo': '1', 'nombre': 'Arroz redondo', 'precio': 1.1,
+                          'tamano': 1, 'unidad_referencia': 'kg'})
+        self.assertEqual(etiquetas.exactos([self.arroz])[self.arroz.id]['kcal'], 349)
+
+    def test_no_se_buscan_las_de_una_receta_ajena(self):
+        ajena = self._receta(self.otro, 'Secreta', 1, ('Arroz', 100, 'gramos'))
+        respuesta = self.client.post(f'/api/precios/recetas/{ajena.id}/buscar_etiquetas/', {'group': self.casa.id}, format='json')
+        self.assertEqual(respuesta.status_code, 404)

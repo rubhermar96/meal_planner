@@ -12,7 +12,7 @@ from threading import Lock
 from django.db.models import Count, Max
 
 from recipes.categorias import CATEGORIA_POR_DEFECTO
-from recipes.texto import palabras
+from recipes.texto import CORTES, palabras
 from .models import Producto, Proveedor
 
 # De qué secciones del supermercado sale cada pasillo de la lista.
@@ -41,11 +41,19 @@ COMESTIBLE = (
 _PRESCINDIBLES = {'fresco', 'fresca', 'natural', 'entero', 'entera', 'hacendado'}
 
 # Versiones que casi nunca son lo que se busca, salvo que se pidan.
-_ESPECIALES = {'spray', 'codorniz', 'sobre', 'infantil', 'light', 'macho'}
+_ESPECIALES = {
+    'spray', 'codorniz', 'sobre', 'infantil', 'light', 'macho',
+    # Ya preparado: quien pide merluza no la quiere rebozada.
+    'salsa', 'empanado', 'empanada', 'rebozado', 'rebozada', 'romana', 'relleno', 'rellena', 'ahumado', 'ahumada',
+    'escabeche', 'adobado', 'adobada', 'marinado', 'marinada', 'cocido', 'cocida', 'microonda',
+}
 
-# Donde "cocido" es otra cosa. Unos garbanzos cocidos son garbanzos, pero nadie
-# hace una tortilla con huevos cocidos.
-_MEJOR_CRUDO = ('Huevos', 'Arroz, legumbres y pasta > Arroz')
+# El pescado que en una receta suele ser de lata. El resto, mejor fresco.
+_DE_LATA = {'atun', 'bonito', 'melva', 'anchoa', 'berberecho', 'caballa', 'sardinilla'}
+
+# Donde "cocido" es lo mismo: unos garbanzos cocidos son garbanzos. En lo demás
+# no: nadie hace una tortilla con huevos cocidos.
+_VALE_COCIDO = ('Arroz, legumbres y pasta > Legumbres', 'Charcutería')
 
 # A partir de aquí el parecido es demasiado flojo como para proponerlo sin que
 # nadie lo elija ("ternera" solo encontraría unos callos preparados).
@@ -102,6 +110,9 @@ def _distancia(pedidas, entrada, categoria):
     nombre = entrada.nombre
     if not all(p in nombre for p in pedidas):
         return None
+    # "Filete de salmón" empieza por el salmón, y "salsa pesto", por el pesto.
+    while nombre[0] not in pedidas and (nombre[0] in CORTES or nombre[0] == 'salsa'):
+        nombre = nombre[1:]
 
     puntos = 0
     if nombre[:len(pedidas)] != pedidas:
@@ -121,8 +132,10 @@ def _distancia(pedidas, entrada, categoria):
     sobran = [p for p in nombre if p not in pedidas and p not in _PRESCINDIBLES]
     # El spray no lo dice el nombre, sino el envase.
     raros = _ESPECIALES.intersection(sobran + [p for p in entrada.envase if p not in pedidas])
+    if entrada.ruta.startswith(_VALE_COCIDO):
+        raros -= {'cocido', 'cocida'}
     puntos += 3 * len(raros)
-    if 'cocido' in sobran and entrada.ruta.startswith(_MEJOR_CRUDO):
+    if categoria == 'PESCADO' and entrada.ruta.startswith('Conservas') and not _DE_LATA.intersection(pedidas):
         puntos += 3
     return puntos + 0.7 * min(len(sobran), 6)
 

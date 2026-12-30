@@ -6,7 +6,7 @@ import { FRANJAS } from '../../../utils/franjas';
 import { haceCuanto } from '../../../utils/fechas';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { loQueFalta } from '../../pantry/textos';
-import { costePorPersona } from '../../recipes/coste';
+import { porPersona } from '../../recipes/coste';
 import { encaja, liso, ordenarParaFranja } from '../../recipes/orden';
 import { momento, nombreDelPlan } from '../hooks/useMenu';
 
@@ -37,7 +37,7 @@ export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias,
         receta.prep_minutes && `${receta.prep_minutes} min`,
         receta.owner_name !== user.username && `de ${receta.owner_name}`,
         estaSemana.has(receta.id) ? 'ya está esta semana' : haceCuanto(historial[receta.id]?.last),
-        costePorPersona(costes[receta.id]),
+        porPersona(costes[receta.id]),
         loQueFalta(sugerencias[receta.id]),
     ].filter(Boolean).join(' · ');
 

@@ -15,6 +15,7 @@ import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { ElegirProducto } from '../../shopping_list/components/ElegirProducto';
 import { CosteReceta } from '../components/CosteReceta';
+import { NutricionReceta } from '../components/NutricionReceta';
 import { Ingredientes } from '../components/Ingredientes';
 import { PlanificarReceta } from '../components/PlanificarReceta';
 import { pasosDe } from '../pasos';
@@ -60,15 +61,21 @@ export const RecipeDetailPage = () => {
 
     const cargarCoste = useCallback(async () => {
         if (!grupoId) return;
-        try {
+        const pedir = async () => {
             const { data } = await api.get(`precios/recetas/${id}/`, { params: { group: grupoId } });
             setDesglose({ ...data, receta: id });
+            return data;
+        };
+        try {
+            const { por_buscar: porBuscar } = await pedir();
+            if (!porBuscar) return;
+            // Se enseña ya la estimación y se afina con las etiquetas que se encuentren.
+            const { data } = await api.post(`precios/recetas/${id}/buscar_etiquetas/`, { group: grupoId });
+            if (data.encontrados) await pedir();
         } catch { /* Es un dato de más: sin él, la receta se ve igual */ }
     }, [id, grupoId]);
 
     useEffect(() => {
-        // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         cargarCoste();
     }, [cargarCoste]);
 
@@ -120,8 +127,8 @@ export const RecipeDetailPage = () => {
     const elegirProducto = async (producto) => {
         try {
             await api.post(`precios/ingredientes/${eligiendo}/elegir/`, { group: grupoId, producto: producto.id });
-            await cargarCoste();
             setEligiendo(null);
+            cargarCoste();
         } catch (error) {
             toast.error(mensajeDeError(error, 'No se ha podido guardar el producto'));
         }
@@ -192,7 +199,12 @@ export const RecipeDetailPage = () => {
                         <Contador valor={personas} onCambiar={setPersonas} />
                     </div>
                     <Ingredientes receta={receta} personas={personas} />
-                    {desglose?.receta === id && <CosteReceta desglose={desglose} personas={personas} onCambiar={setEligiendo} />}
+                    {desglose?.receta === id && (
+                        <>
+                            <CosteReceta desglose={desglose} personas={personas} onCambiar={setEligiendo} />
+                            <NutricionReceta desglose={desglose} />
+                        </>
+                    )}
                 </section>
 
                 <section className="mt-7 lg:mt-0">

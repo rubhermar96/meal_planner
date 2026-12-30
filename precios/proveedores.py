@@ -77,6 +77,11 @@ class ProveedorMercadona(ProveedorBase):
             return None
         return self._traducir(datos)
 
+    def codigo_de_barras(self, id_externo):
+        """Solo viene en la ficha de cada producto. None si ya no existe o no lo da."""
+        datos = self._pedir(self.DETALLE.format(id=id_externo), params={'lang': 'es', 'wh': self.almacen})
+        return str((datos or {}).get('ean') or '') or None
+
     def categorias(self):
         """Árbol de categorías: es el punto de entrada para volcar el catálogo."""
         datos = self._pedir('https://tienda.mercadona.es/api/categories/',

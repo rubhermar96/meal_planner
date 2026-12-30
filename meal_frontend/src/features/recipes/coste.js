@@ -1,8 +1,17 @@
 import { euros } from '../shopping_list/resumen.js';
+import { kcalTexto } from './nutricion.js';
 
-/** "1,70 €/persona", o "desde 1,70 €/persona" si falta algún precio. Vacío si no se sabe. */
-export const costePorPersona = (info) => info?.por_persona == null ? ''
-    : `${info.sin_precio.length ? 'desde ' : ''}${euros(info.por_persona)}/persona`;
+/**
+ * Lo que cuesta y alimenta una ración, para las listas: "1,70 € · 640 kcal/persona".
+ * Con "desde" si falta algún precio, y sin lo que no se sepa.
+ */
+export const porPersona = (info) => {
+    const partes = [
+        info?.por_persona != null && `${info.sin_precio.length ? 'desde ' : ''}${euros(info.por_persona)}`,
+        info?.kcal != null && kcalTexto(info.kcal),
+    ].filter(Boolean);
+    return partes.length ? `${partes.join(' · ')}/persona` : '';
+};
 
 /** Lo que cuesta un plato para todos: "unos 3,40 €". */
 export const costeDelPlato = (info, personas) => info?.por_persona == null ? ''
@@ -24,16 +33,4 @@ export const sumarCoste = ({ lineas, raciones }, personas) => {
         seSabe: (suyas.length - conPrecio.length) * 2 < suyas.length,
         preciosDel: fechas[0] ?? null,
     };
-};
-
-/** De la más barata a la más cara. Las que tienen precios sin saber van detrás. */
-export const masBaratas = (recetas, costes) => {
-    const puesto = ({ id }) => {
-        const info = costes[id];
-        return info?.por_persona == null ? [2, 0] : [info.sin_precio.length ? 1 : 0, info.por_persona];
-    };
-    return recetas
-        .map(receta => ({ receta, p: puesto(receta) }))
-        .sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1] || a.receta.name.localeCompare(b.receta.name, 'es'))
-        .map(({ receta }) => receta);
 };

@@ -1,7 +1,6 @@
-import { lazy, useState } from 'react';
+import { useState } from 'react';
 import { ShareIcon } from '@heroicons/react/24/outline';
 import api from '../../../api/axios';
-import { BotonPDF } from '../../../components/BotonPDF';
 import { NavegarSemana } from '../../../components/NavegarSemana';
 import { Pagina } from '../../../components/Pagina';
 import { SinCasa } from '../../../components/SinCasa';
@@ -13,9 +12,6 @@ import { DetalleLinea } from '../components/DetalleLinea';
 import { GastoSemana } from '../components/GastoSemana';
 import { ListaCompra } from '../components/ListaCompra';
 import { useListaCompra } from '../hooks/useListaCompra';
-
-// La librería de PDF solo se descarga cuando se pulsa el botón.
-const DescargaCompraPDF = lazy(() => import('../components/DescargaCompraPDF'));
 
 export const ShoppingListPage = () => {
     const { activeGroup } = useAuth();
@@ -73,18 +69,9 @@ export const ShoppingListPage = () => {
                 <>
                     <ListaCompra compra={compra} onAbrir={(i) => setAbierto(i.id)} onGasto={() => setAbierto('gasto')} marcarNuevos />
                     {compra.enLista.length > 0 && (
-                        <div className="mt-6 flex gap-2 *:flex-1">
-                            <button type="button" onClick={compartir} className="boton">
-                                <ShareIcon className="size-5" /> Compartir
-                            </button>
-                            <BotonPDF
-                                key={compra.lista.id}
-                                componente={DescargaCompraPDF}
-                                items={compra.enLista}
-                                rango={rango}
-                                archivo={`Compra ${inicio}.pdf`}
-                            />
-                        </div>
+                        <button type="button" onClick={compartir} className="boton mt-6 w-full">
+                            <ShareIcon className="size-5" /> Compartir la lista
+                        </button>
                     )}
                 </>
             )}

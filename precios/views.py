@@ -9,7 +9,7 @@ from meal_backend.parametros import entero, grupo_de
 from recipes.models import Ingredient, Meal, RecipeIngredient
 from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .serializers import EquivalenciaSerializer, ProductoSerializer, TipoProductoSerializer, resumen_de_producto
-from . import coste
+from . import coste, etiquetas, nutricion
 from .catalogo import buscar as buscar_en_catalogo, candidatos
 from .servicio import emparejar, productos_habituales, recordar_producto
 
@@ -79,16 +79,31 @@ class CosteDeRecetasViewSet(viewsets.GenericViewSet):
         grupo = grupo_de(request, request.query_params)
         recetas = list(self.get_queryset())
         gastos = coste.desglose(recetas, productos_habituales(grupo))
-        resumenes = {r.id: coste.resumen(r, gastos[r.id]) for r in recetas}
-        return Response({id_: resumen for id_, resumen in resumenes.items() if resumen})
+        exactos = etiquetas.exactos([g.producto for de_una in gastos.values() for g in de_una if g.producto])
+        respuesta = {}
+        for receta in recetas:
+            resumen = coste.resumen(receta, gastos[receta.id])
+            if resumen:
+                resumen['kcal'] = nutricion.kcal_por_persona(receta, gastos[receta.id], exactos)
+                respuesta[receta.id] = resumen
+        return Response(respuesta)
 
     def retrieve(self, request, pk=None):
         """Ingrediente a ingrediente, para las raciones con las que está escrita."""
         grupo = grupo_de(request, request.query_params)
         receta = self.get_object()
         gastos = coste.desglose([receta], productos_habituales(grupo))[receta.id]
+        productos = [g.producto for g in gastos if g.producto]
+        exactos = etiquetas.exactos(productos)
+
+        def lo_que_aporta(gasto):
+            aporte = nutricion.aporte(gasto, exactos, max(receta.base_servings, 1))
+            return aporte and {'valores': aporte.valores, 'exacto': aporte.exacto}
+
         return Response({
             'raciones': receta.base_servings,
+            # Hay productos de los que aún no se ha buscado el valor exacto (ver buscar_etiquetas).
+            'por_buscar': bool(etiquetas.sin_mirar(productos)),
             'lineas': [{
                 'id': g.linea.id,
                 'nombre': g.linea.ingredient.name,
@@ -97,8 +112,21 @@ class CosteDeRecetasViewSet(viewsets.GenericViewSet):
                 'coste': None if g.coste is None else round(g.coste, 4),
                 'producto': resumen_de_producto(g.producto) if g.producto else None,
                 'sugerido': g.sugerido,
+                'nutricion': lo_que_aporta(g),
             } for g in gastos if g.cuenta],
         })
+
+    @action(detail=True, methods=['post'])
+    def buscar_etiquetas(self, request, pk=None):
+        """
+        Busca el valor exacto de los productos de una receta que aún no se han mirado.
+        Va aparte porque consulta a otros servicios y tarda: la receta se enseña ya,
+        con la estimación, y se afina cuando esto contesta.
+        """
+        grupo = grupo_de(request, request.data)
+        receta = self.get_object()
+        gastos = coste.desglose([receta], productos_habituales(grupo))[receta.id]
+        return Response({'encontrados': etiquetas.buscar([g.producto for g in gastos if g.producto])})
 
 
 class IngredienteDeRecetaViewSet(viewsets.GenericViewSet):

@@ -15,6 +15,7 @@ import { PRINCIPALES } from '../../../utils/franjas';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { Invitaciones } from '../../home/components/Invitaciones';
 import { costeDelPlato } from '../../recipes/coste';
+import { kcalTexto } from '../../recipes/nutricion';
 import { useCostes } from '../../recipes/useCostes';
 import { useRecetario } from '../../recipes/useRecetario';
 import { DetalleLinea } from '../../shopping_list/components/DetalleLinea';
@@ -112,7 +113,7 @@ export const PlannerPage = () => {
     } else if (hoja?.tipo === 'plato' && plan) {
         const dia = parseISO(plan.date);
         detalle = (
-            <Hoja titulo={nombreDelPlan(plan)} sub={[momento(dia, plan.meal_slot), costeDelPlato(costes[plan.meal], plan.target_servings)].filter(Boolean).join(' · ')} onCerrar={cerrar}>
+            <Hoja titulo={nombreDelPlan(plan)} sub={[momento(dia, plan.meal_slot), costeDelPlato(costes[plan.meal], plan.target_servings), costes[plan.meal]?.kcal != null && `${kcalTexto(costes[plan.meal].kcal)} por persona`].filter(Boolean).join(' · ')} onCerrar={cerrar}>
                 <DetallePlato
                     plan={plan}
                     dias={dias}

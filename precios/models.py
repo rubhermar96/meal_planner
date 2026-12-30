@@ -222,6 +222,15 @@ class Producto(models.Model):
                     return convertida / (contenido[magnitud] * factor)
         return None
 
+    def gramos_de(self, cantidad, unidad, nombre=''):
+        """Lo que pesan esos envases ("2 botes"), o None si el envase no dice cuánto trae."""
+        contenido = self.contenido
+        pesa = contenido.get('kg') or contenido.get('l')
+        envases = self._envases(cantidad, unidad, nombre)
+        if envases is None and pesa:
+            envases = min(cantidad, 1)      # Igual que en coste_de_usar()
+        return envases * pesa * 1000 if envases is not None and pesa else None
+
     def coste_de_usar(self, cantidad, unidad, nombre=''):
         """
         Lo que cuesta la parte que se gasta: de una botella de aceite, la cucharada.
@@ -260,6 +269,22 @@ class Producto(models.Model):
 
     def __str__(self):
         return f"{self.nombre} ({self.get_proveedor_display()})"
+
+
+class EtiquetaNutricional(models.Model):
+    """
+    Lo que dice la etiqueta de un producto, según Open Food Facts (ver etiquetas.py).
+
+    Va aparte del producto porque el catálogo se actualiza entero y esto no: cada uno
+    se busca una vez. `valores` vacío es que se buscó y no está.
+    """
+    producto = models.OneToOneField(Producto, on_delete=models.CASCADE, related_name='etiqueta')
+    ean = models.CharField(max_length=20, blank=True, verbose_name="Código de barras")
+    valores = models.JSONField(null=True, blank=True, verbose_name="Valores por 100 g")
+    consultada = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.producto}: {'con' if self.valores else 'sin'} valores"
 
 
 class EquivalenciaIngrediente(models.Model):

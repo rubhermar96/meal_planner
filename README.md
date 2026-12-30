@@ -68,6 +68,9 @@ leer lo que va a cambiar: dos personas pueden tachar lo mismo en el mismo instan
 datos. No es una API pública y su `robots.txt` pide a los programas automáticos
 que no entren en ella: es para uso personal y para lanzarla de vez en cuando.
 
+Tarda una media hora. Si alguna sección no responde, la orden lo dice al terminar y no
+retira ningún producto: hay que volver a lanzarla para completar el catálogo.
+
 Hay dos formas de contar, y no dan lo mismo a propósito:
 
 - **Lo que cuesta un plato** es la parte que se gasta: de una botella de aceite, la
@@ -77,6 +80,21 @@ Hay dos formas de contar, y no dan lo mismo a propósito:
 
 Lo ya gastado se apunta al tachar, a precio de catálogo. Lo que diga un ticket, o
 lo que alguien ponga que ha pagado, ocupa su lugar.
+
+## Información nutricional
+
+Mercadona solo publica ingredientes y alérgenos, así que las calorías y los
+nutrientes de una receta salen de dos sitios:
+
+- `precios/datos/alimentos.csv`: 886 nombres en español con los valores de la
+  [tabla Ciqual 2020](https://doi.org/10.5281/zenodo.4770202) de ANSES (CC BY 4.0).
+  La columna `ciqual` es el código de cada alimento. Sin código significa que se
+  sabe que no está, para no confundirlo con otra cosa.
+- [Open Food Facts](https://es.openfoodfacts.org) (ODbL), para el valor exacto del
+  producto. Se busca por el código de barras la primera vez que se abre una receta
+  que lo usa, y se guarda. Solo se acepta si las cifras cuadran.
+
+Las dos licencias piden que se citen: la receta enlaza a ambas.
 
 ## Dónde está cada cosa
 
@@ -88,6 +106,8 @@ lo que alguien ponga que ha pagado, ocupa su lugar.
 | `planner/ticket.py` | Leer el ticket digital de Mercadona |
 | `precios/catalogo.py` | Qué producto corresponde a cada ingrediente |
 | `precios/coste.py` | Lo que cuesta cocinar una receta |
+| `precios/nutricion.py` | Lo que alimenta, y qué alimento de la tabla es cada producto |
+| `precios/etiquetas.py` | El valor exacto de un producto, en Open Food Facts |
 | `planner/tandas.py` | Cocinar una vez y comer varias: qué se cocina y qué son sobras |
 | `planner/gastos.py` | Lo gastado cada semana en la compra |
 | `recipes/medidas.py` | Pasar de piezas y cucharadas a gramos |

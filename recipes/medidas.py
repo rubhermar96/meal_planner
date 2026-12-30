@@ -53,6 +53,19 @@ _PESO_DE_UNA = {
 # Se piden por envases: "2 botes de garbanzos" son dos botes, pesen lo que pesen.
 ENVASES = {'lata', 'bote', 'paquete', 'sobre'}
 
+# Lo que se come de una pieza: la cáscara y el hueso pesan, pero no alimentan.
+_SE_APROVECHA = {
+    'aguacate': 0.7, 'alcachofa': 0.4, 'cebolla': 0.9, 'cereza': 0.9, 'gamba': 0.6, 'huevo': 0.88, 'kiwi': 0.85,
+    'langostino': 0.6, 'limon': 0.65, 'mandarina': 0.75, 'mango': 0.7, 'mejillon': 0.3, 'melon': 0.6, 'naranja': 0.73,
+    'patata': 0.9, 'pina': 0.55, 'platano': 0.65, 'sandia': 0.55,
+}
+
+# Si ya viene así, se come todo.
+_YA_LIMPIO = {'pelado', 'pelada', 'limpio', 'limpia', 'cocido', 'cocida', 'congelado', 'congelada', 'frito', 'frita'}
+
+# Un litro de aceite no pesa un kilo.
+_DENSIDAD = {'aceite': 0.92, 'miel': 1.4, 'nata': 1.0}
+
 # Se compran de tarde en tarde y duran meses: interesa si hay o no, no cuánto.
 _BASICOS = {
     'aceite', 'agua', 'azucar', 'bicarbonato', 'canela', 'clavo', 'comino', 'curcuma', 'curry',
@@ -111,6 +124,25 @@ def a_medida_base(cantidad, unidad):
 def se_pesa(unidad):
     """Si esa unidad es de peso o volumen, y no de contar piezas."""
     return _MAGNITUDES.get(normalize_unit(unidad), ('',))[0] == 'peso'
+
+
+def a_gramos(nombre, cantidad, unidad):
+    """
+    Los gramos que se comen de esa cantidad, o None si no hay forma de saberlo.
+
+    Una lata o un paquete no se saben pesar aquí: depende del producto.
+    """
+    unidad = normalize_unit(unidad)
+    if unidad in ENVASES:
+        return None
+    gramos = convertir(nombre, cantidad, unidad, 'gramos')
+    if gramos is None:
+        return None
+    if unidad in ('mililitros', 'litros', 'cucharada', 'cucharadita', 'taza', 'vaso'):
+        gramos *= _buscar(_DENSIDAD, nombre) or 1
+    if _YA_LIMPIO.intersection(palabras(nombre)):
+        return gramos
+    return gramos * (_buscar(_SE_APROVECHA, nombre) or 1)
 
 
 def convertir(nombre, cantidad, de, a):

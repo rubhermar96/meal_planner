@@ -10,15 +10,24 @@ import unicodedata
 
 _VACIAS = {'de', 'del', 'la', 'el', 'los', 'las', 'y', 'con', 'en', 'al', 'a', 'para', 'un', 'una'}
 
+# Dicen cómo viene cortado o envasado, no qué es: en "filete de salmón" lo que
+# importa va detrás.
+CORTES = {
+    'filete', 'trozo', 'taco', 'tira', 'rodaja', 'medallon', 'escalopin', 'escalope', 'porcion', 'dado', 'lomo',
+    'medio', 'media', 'mini', 'maxi', 'preparado', 'surtido', 'bote', 'lata', 'rama', 'manojo', 'bolsa',
+    'molinillo', 'diente', 'hoja', 'cola', 'ventresca', 'suprema', 'corazon',
+}
+
 # Lo que no se resuelve quitando la terminación.
 _IRREGULARES = {
     'nueces': 'nuez', 'arroces': 'arroz', 'peces': 'pez', 'raices': 'raiz',
     # El catálogo los llama en italiano.
     'espagueti': 'spaghetti', 'espaguetis': 'spaghetti', 'espaghetti': 'spaghetti',
     'espaghetis': 'spaghetti', 'espaguettis': 'spaghetti', 'spaguetti': 'spaghetti',
-    'beicon': 'bacon',
+    'beicon': 'bacon', 'parmigiano': 'parmesano', 'reggiano': 'parmesano',
+    'kaki': 'caqui', 'burger': 'hamburguesa',
     # Lo mismo con dos nombres.
-    'banana': 'platano', 'bananas': 'platano',
+    'banana': 'platano', 'bananas': 'platano', 'morada': 'roja', 'moradas': 'roja', 'ternera': 'vacuno',
 }
 
 
