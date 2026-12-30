@@ -4,6 +4,7 @@ import { Hoja } from '../../../components/Hoja';
 import { useToast } from '../../../hooks/useToast';
 import { CATEGORIAS } from '../../../utils/categorias';
 import { mensajeDeError } from '../../../utils/errores';
+import { esPasajero, esProvisional } from '../cola';
 import { euros, necesita } from '../resumen';
 
 const UNIDAD = { '100 g': '100 g', '100 ml': '100 ml', dc: 'ud', dz: 'ud', lv: 'lavado' };
@@ -18,12 +19,15 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
     const [texto, setTexto] = useState('');
     const [productos, setProductos] = useState(null);
     const [catalogoVacio, setCatalogoVacio] = useState(false);
+    const [sinConexion, setSinConexion] = useState(esProvisional(item.id));
     // Mientras nadie haya elegido, lo normal es querer lo mismo la próxima vez. Si
     // ya hay uno habitual, cambiarlo hoy (una oferta) no debería cambiarlo siempre.
     const [recordar, setRecordar] = useState(!item.producto || item.sugerido);
 
     const q = texto.trim();
     useEffect(() => {
+        // Se apuntó sin cobertura y el servidor aún no la conoce.
+        if (esProvisional(item.id)) return;
         let vigente = true;
         // Se espera a que deje de escribir para no buscar en cada tecla.
         const temporizador = setTimeout(async () => {
@@ -31,11 +35,13 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
                 const res = await api.get(`shopping-list-items/${item.id}/productos/`, { params: q ? { q } : {} });
                 if (!vigente) return;
                 setProductos(listaDe(res));
+                setSinConexion(false);
                 setCatalogoVacio(res.data.catalogo_vacio);
             } catch (error) {
                 if (!vigente) return;
                 setProductos([]);
-                toast.error(mensajeDeError(error, 'No se han podido cargar los productos'));
+                if (esPasajero(error)) setSinConexion(true);
+                else toast.error(mensajeDeError(error, 'No se han podido cargar los productos'));
             }
         }, q ? 300 : 0);
         return () => { vigente = false; clearTimeout(temporizador); };
@@ -63,14 +69,14 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
                 {item.is_custom ? 'Quitar de la lista' : 'Ya lo tengo en casa'}
             </button>
 
-            {!catalogoVacio && (
+            {!catalogoVacio && !sinConexion && (
                 <label className="mt-3 block">
                     <span className="sr-only">Buscar otro producto</span>
                     <input type="search" value={texto} onChange={e => setTexto(e.target.value)} placeholder="Buscar otro producto" autoComplete="off" className="campo" />
                 </label>
             )}
 
-            {productos === null && <p className="nota py-6" role="status">Buscando productos…</p>}
+            {productos === null && !sinConexion && <p className="nota py-6" role="status">Buscando productos…</p>}
 
             <ul className="mt-1.5 divide-y">
                 {opciones.map(p => {
@@ -97,7 +103,9 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
                 })}
             </ul>
 
-            {productos?.length === 0 && (
+            {sinConexion && <p className="nota pt-4">Para ver otros productos hace falta conexión.</p>}
+
+            {productos?.length === 0 && !sinConexion && (
                 <p className="nota py-4">
                     {catalogoVacio ? 'Aún no se ha descargado el catálogo de Mercadona, así que no hay precios.'
                         : q ? `Nada en el catálogo con «${q}».`
@@ -105,7 +113,7 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
                 </p>
             )}
 
-            {opciones.length > 0 && (
+            {opciones.length > 0 && !sinConexion && (
                 <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 border-t pt-2 text-[15px]">
                     <input type="checkbox" checked={recordar} onChange={e => setRecordar(e.target.checked)} className="size-[18px] accent-primario" />
                     Recordar lo que elija para las próximas listas

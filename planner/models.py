@@ -111,6 +111,9 @@ class ShoppingListItem(models.Model):
     # Los añadidos a mano (ej: 'Papel higiénico') no vienen de ninguna receta,
     # así que hay que respetarlos al regenerar la lista.
     is_custom = models.BooleanField(default=False)
+    # Lo pone el móvil al apuntar algo sin cobertura. Si se corta justo al
+    # guardarlo, lo reintenta con el mismo y no sale dos veces.
+    client_id = models.UUIDField(null=True, blank=True, editable=False)
 
     # Producto concreto elegido para ESTA lista. Si está vacío se usa el
     # preferido del ingrediente: así se puede comprar el arroz barato una semana
@@ -122,6 +125,9 @@ class ShoppingListItem(models.Model):
 
     class Meta:
         ordering = ['is_purchased', 'name']
+        constraints = [
+            models.UniqueConstraint(fields=['shopping_list', 'client_id'], name='una_linea_por_client_id'),
+        ]
 
     def save(self, *args, **kwargs):
         self.unit = normalize_unit(self.unit) if self.unit else ''

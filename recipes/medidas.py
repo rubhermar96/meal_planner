@@ -103,6 +103,11 @@ def a_medida_base(cantidad, unidad):
     return cantidad, unidad
 
 
+def se_pesa(unidad):
+    """Si esa unidad es de peso o volumen, y no de contar piezas."""
+    return _MAGNITUDES.get(normalize_unit(unidad), ('',))[0] == 'peso'
+
+
 def convertir(nombre, cantidad, de, a):
     """Esa cantidad en otra unidad, o None si no hay forma razonable."""
     de, a = normalize_unit(de), normalize_unit(a)

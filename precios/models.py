@@ -4,7 +4,7 @@ from collections import namedtuple
 from django.db import models
 
 from recipes.models import Ingredient
-from recipes.medidas import convertir
+from recipes.medidas import convertir, se_pesa
 from recipes.units import normalize_unit
 
 
@@ -173,12 +173,18 @@ class Producto(models.Model):
         """
         (cantidad, unidad) que entra en casa al comprar esos envases.
 
-        La fruta suelta y los huevos se cuentan; un pack se cuenta solo si la
-        receta lo pedía así (tres yogures), y si no se pesa (240 g de atún).
+        La fruta suelta y los huevos se cuentan, salvo que la receta la pida por
+        peso: seis patatas de 220 g son 1.320 g, y contarlas como seis patatas
+        cualquiera se quedaba corto y volvía a pedirlas. Un pack se cuenta solo si
+        la receta lo pedía así (tres yogures), y si no se pesa (240 g de atún).
         """
         contenido = self.contenido
         pesa = next(((u, contenido[m]) for m, u in (('kg', 'gramos'), ('l', 'mililitros')) if m in contenido), None)
-        se_cuenta = not self.unidades_pack or normalize_unit(unidad_pedida) == 'unidades'
+        if self.unidades_pack:
+            se_cuenta = normalize_unit(unidad_pedida) == 'unidades'
+        else:
+            # Sin unidad (viene de un ticket) no hay receta que mirar.
+            se_cuenta = not unidad_pedida or not se_pesa(unidad_pedida)
         if 'ud' in contenido and (pesa is None or se_cuenta):
             return contenido['ud'] * paquetes, 'unidades'
         if pesa:

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { jwtDecode } from 'jwt-decode';
 import api, { pedirTodo } from '../../../api/axios';
+import { borrarCopias } from '../../shopping_list/copias';
 import { AuthContext } from './auth-context';
 
 const leerJSON = (clave) => {
@@ -16,6 +17,7 @@ const olvidarSesion = () => {
     for (const clave of ['access_token', 'refresh_token', 'user_data', 'active_group']) {
         localStorage.removeItem(clave);
     }
+    borrarCopias(localStorage);
 };
 
 const sirve = (token) => {

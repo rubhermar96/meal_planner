@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { borrarCopias } from '../features/shopping_list/copias';
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000/api/",
@@ -17,6 +18,7 @@ api.interceptors.request.use((config) => {
 
 const cerrarSesion = () => {
     for (const clave of ['access_token', 'refresh_token', 'user_data', 'active_group']) localStorage.removeItem(clave);
+    borrarCopias(localStorage);
     window.location.href = '/login';
 };
 

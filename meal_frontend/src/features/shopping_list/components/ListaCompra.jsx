@@ -11,6 +11,13 @@ export const ListaCompra = ({ compra, onAbrir }) => {
     const { estado, pendientes, comprados, enCasa, enLista, total, sinPrecio, preciosDel } = compra;
 
     if (estado === 'cargando') return <Aviso>Cargando…</Aviso>;
+    if (estado === 'sin') {
+        return (
+            <Aviso accion={<button type="button" onClick={compra.cargar} className="boton">Reintentar</button>}>
+                Sin conexión, y esta semana no la habías abierto antes en este dispositivo.
+            </Aviso>
+        );
+    }
     if (estado === 'error') {
         return (
             <Aviso accion={<button type="button" onClick={compra.cargar} className="boton">Reintentar</button>}>
@@ -21,6 +28,15 @@ export const ListaCompra = ({ compra, onAbrir }) => {
 
     return (
         <>
+            {compra.sinConexion && (
+                <p role="status" className="mb-3 rounded-lg border border-campo px-4 py-2.5 text-[15px]">
+                    Sin conexión. Puedes seguir tachando
+                    {compra.porGuardar > 0
+                        ? `: ${compra.porGuardar === 1 ? 'hay 1 cambio' : `hay ${compra.porGuardar} cambios`} por guardar.`
+                        : ', se guardará al recuperarla.'}
+                </p>
+            )}
+
             <AnyadirTexto etiqueta="Añadir producto" onAnyadir={compra.anyadir} />
 
             {enLista.length === 0 && enCasa.length === 0 && (

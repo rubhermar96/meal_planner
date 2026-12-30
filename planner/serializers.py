@@ -106,6 +106,7 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
     suelto en /api/shopping-list-items/, que es lo que permite marcar un
     producto como comprado o añadir uno a mano.
     """
+    client_id = serializers.UUIDField(required=False, write_only=True)
     # Nulo significa "no lo sabemos", no "cero".
     coste = serializers.SerializerMethodField()
     paquetes = serializers.SerializerMethodField()
@@ -120,7 +121,9 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
         model = ShoppingListItem
         fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'extra_quantity',
                   'is_purchased', 'at_home', 'is_custom', 'category', 'coste', 'paquetes',
-                  'producto', 'producto_elegido', 'sugerido']
+                  'producto', 'producto_elegido', 'sugerido', 'client_id']
+        # El repetido no es un error: la vista devuelve la línea que ya había.
+        validators = []
         # Lo decide la vista, no el cliente
         read_only_fields = ['is_custom', 'extra_quantity', 'producto_elegido']
 

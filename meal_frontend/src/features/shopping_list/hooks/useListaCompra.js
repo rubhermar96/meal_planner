@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../../api/axios';
 import { useToast } from '../../../hooks/useToast';
 import { leerIngrediente } from '../../../utils/cantidades';
 import { mensajeDeError } from '../../../utils/errores';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { aplicar, esPasajero, esProvisional } from '../cola';
+import { guardarCopia, leerCopia } from '../copias';
 import { euros, repartir } from '../resumen';
+import { useColaCompra } from './useColaCompra';
 
 /**
  * La lista de la compra de una semana, siempre al día con el menú.
@@ -11,41 +15,60 @@ import { euros, repartir } from '../resumen';
  * Se recalcula en el servidor al abrirla, cuando cambia el menú (`version`) y al
  * volver a la pestaña: si dos personas la tienen abierta, la segunda ve lo que ha
  * comprado la primera.
+ *
+ * Funciona sin cobertura: enseña la última lista que se vio, y lo que se tacha se
+ * apunta en el móvil (ver cola.js) y se manda después.
  */
 export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = true }) => {
     const toast = useToast();
-    const [lista, setLista] = useState(null);
-    const [estado, setEstado] = useState('cargando');
+    const { user } = useAuth();
+    const { cola, anotaciones } = useColaCompra();
+
+    const semana = `${grupoId}_${inicio}`;
+    // Lo último que se sabe del servidor, y de qué semana es.
+    const [vista, setVista] = useState(() => ({ semana: null, lista: null }));
+    const [conexion, setConexion] = useState('cargando');   // 'cargando' | 'bien' | 'sin' | 'error'
     const ultima = useRef(0);
     const enMarcha = useRef(false);
+
+    const copia = useMemo(
+        () => (activa && grupoId ? leerCopia(localStorage, user.username, grupoId, inicio)?.lista ?? null : null),
+        [activa, grupoId, inicio, user.username],
+    );
+    // Mientras llega la buena se enseña la copia: con mala cobertura, esperar a la
+    // red para ver la lista es justo lo que no se quiere.
+    const lista = vista.semana === semana ? vista.lista : copia;
+    const estado = lista ? 'listo' : conexion === 'error' || conexion === 'sin' ? conexion : 'cargando';
+
+    const guardar = useCallback((cambiar) => setVista(previa => {
+        const nueva = cambiar(previa.semana === semana ? previa.lista : copia);
+        if (!nueva) return previa;
+        guardarCopia(localStorage, user.username, grupoId, inicio, nueva);
+        return { semana, lista: nueva };
+    }), [semana, copia, user.username, grupoId, inicio]);
 
     const cargar = useCallback(async () => {
         if (!grupoId || !activa) return;
         const peticion = ++ultima.current;
         enMarcha.current = true;
         try {
+            // Primero lo pendiente: el servidor calcula la lista contando con ello.
+            await cola.vaciar();
             const { data } = await api.post('shopping-lists/generate/', {
                 group: grupoId, start_date: inicio, end_date: fin,
-            });
+            }, { timeout: 20000 });
             if (peticion !== ultima.current) return;
-            setLista(data);
-            setEstado('listo');
+            guardar(() => data);
+            setConexion('bien');
         } catch (error) {
             if (peticion !== ultima.current) return;
-            setEstado('error');
-            toast.error(mensajeDeError(error, 'No se ha podido cargar la compra'));
+            const sinRed = !error.response;
+            setConexion(sinRed ? 'sin' : 'error');
+            if (!sinRed) toast.error(mensajeDeError(error, 'No se ha podido cargar la compra'));
         } finally {
             if (peticion === ultima.current) enMarcha.current = false;
         }
-    }, [grupoId, inicio, fin, activa, toast]);
-
-    // Al cambiar de semana se vacía; al cambiar solo el menú se deja lo que hay
-    // en pantalla hasta que llega lo nuevo, para que no parpadee.
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setLista(null);
-        setEstado('cargando');
-    }, [grupoId, inicio]);
+    }, [grupoId, inicio, fin, activa, cola, guardar, toast]);
 
     useEffect(() => {
         // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
@@ -56,80 +79,79 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
     useEffect(() => {
         const alVolver = () => { if (document.visibilityState === 'visible') cargar(); };
         document.addEventListener('visibilitychange', alVolver);
-        return () => document.removeEventListener('visibilitychange', alVolver);
+        window.addEventListener('online', cargar);
+        return () => {
+            document.removeEventListener('visibilitychange', alVolver);
+            window.removeEventListener('online', cargar);
+        };
     }, [cargar]);
 
-    const ponerItem = (id, cambio) => setLista(previa => previa && ({
-        ...previa,
-        items: previa.items.map(i => (i.id === id ? { ...i, ...cambio } : i)),
-    }));
+    useEffect(() => cola.escuchar({
+        alEnviar: (anotacion, linea) => {
+            setConexion('bien');
+            guardar(previa => previa && ({
+                ...previa,
+                items: anotacion.tipo === 'crear' && linea.shopping_list === previa.id
+                    ? [...previa.items.filter(i => i.id !== linea.id), linea]
+                    : previa.items.map(i => (i.id === linea.id ? linea : i)),
+            }));
+            // "Hace falta" cambia la cantidad, y una carga que ya estaba en marcha
+            // traería la línea de antes: en los dos casos hay que volver a pedirla.
+            if (anotacion.cambio?.at_home === false || enMarcha.current) cargar();
+        },
+        alRechazar: (anotacion, error) => {
+            // 404: el plato se quitó del menú y la línea ya no existe.
+            if (error.response?.status !== 404) toast.error(mensajeDeError(error, 'No se ha podido guardar'));
+            cargar();
+        },
+    }), [cola, guardar, cargar, toast]);
 
-    /** Cambia una línea: primero en pantalla y luego en el servidor. */
-    const marcar = async (item, cambio) => {
-        const antes = Object.fromEntries(Object.keys(cambio).map(k => [k, item[k]]));
-        // Una carga en marcha traería la línea sin marcar: se descarta y se
-        // repite al terminar.
-        const repetir = enMarcha.current;
-        ultima.current++;
-        ponerItem(item.id, cambio);
-        try {
-            await api.patch(`shopping-list-items/${item.id}/`, cambio);
-            if (repetir) cargar();
-            return true;
-        } catch (error) {
-            ponerItem(item.id, antes);
-            toast.error(mensajeDeError(error, 'No se ha podido guardar'));
-            return false;
-        }
+    /** Apunta un cambio: se ve al momento y se manda cuando se pueda. */
+    const marcar = (item, cambio) => {
+        cola.cambiar(item.id, cambio);
+        cola.vaciar().then(vacia => { if (!vacia) setConexion('sin'); });
     };
 
     const tachar = (item) => marcar(item, { is_purchased: !item.is_purchased });
 
-    const yaLoTengo = async (item) => {
-        if (await marcar(item, { at_home: true })) {
-            toast.hecho(`${item.name}: ya en casa`, async () => {
-                await marcar(item, { at_home: false });
-                await cargar();
-            });
-        }
+    const yaLoTengo = (item) => {
+        marcar(item, { at_home: true });
+        toast.hecho(`${item.name}: ya en casa`, async () => marcar(item, { at_home: false }));
     };
 
     /** No quedaba: se quita del almacén, así que puede hacer falta más cantidad. */
-    const devolver = async (item) => {
-        if (await marcar(item, { at_home: false })) await cargar();
-    };
+    const devolver = (item) => marcar(item, { at_home: false });
 
     /** Corrige el pasillo, también para las próximas listas. */
     const cambiarPasillo = (item, category) => marcar(item, { category });
 
-    const anyadir = async (texto) => {
+    const anyadir = (texto) => {
         const leido = leerIngrediente(texto);
         if (!leido || !lista) return false;
-        try {
-            // Sin cantidad ("leche") se entiende que hace falta uno.
-            const cantidad = leido.quantity ? leido : { ...leido, quantity: 1, unit: 'unidades' };
-            const { data } = await api.post('shopping-list-items/', { shopping_list: lista.id, ...cantidad });
-            setLista(previa => previa && ({ ...previa, items: [...previa.items, data] }));
-            return true;
-        } catch (error) {
-            toast.error(mensajeDeError(error, 'No se ha podido añadir'));
-            return false;
-        }
+        // Sin cantidad ("leche") se entiende que hace falta uno.
+        const cantidad = leido.quantity ? leido : { ...leido, quantity: 1, unit: 'unidades' };
+        cola.crear({ shopping_list: lista.id, ...cantidad });
+        cola.vaciar().then(vacia => { if (!vacia) setConexion('sin'); });
+        return true;
     };
 
     const borrar = async (item) => {
+        const deshacer = async () => {
+            cola.crear({ shopping_list: lista.id, name: item.name, quantity: item.quantity, unit: item.unit });
+            cola.vaciar();
+        };
+        if (esProvisional(item.id)) {
+            cola.olvidar(item.id);
+            toast.hecho(`${item.name} quitado`, deshacer);
+            return true;
+        }
         try {
             await api.delete(`shopping-list-items/${item.id}/`);
-            setLista(previa => previa && ({ ...previa, items: previa.items.filter(i => i.id !== item.id) }));
-            toast.hecho(`${item.name} quitado`, async () => {
-                const { data } = await api.post('shopping-list-items/', {
-                    shopping_list: lista.id, name: item.name, quantity: item.quantity, unit: item.unit,
-                });
-                setLista(previa => previa && ({ ...previa, items: [...previa.items, data] }));
-            });
+            guardar(previa => previa && ({ ...previa, items: previa.items.filter(i => i.id !== item.id) }));
+            toast.hecho(`${item.name} quitado`, deshacer);
             return true;
         } catch (error) {
-            toast.error(mensajeDeError(error, 'No se ha podido quitar'));
+            toast.error(esPasajero(error) ? 'Para quitarlo hace falta conexión.' : mensajeDeError(error, 'No se ha podido quitar'));
             return false;
         }
     };
@@ -139,17 +161,23 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
             const { data } = await api.post(`shopping-list-items/${item.id}/elegir/`, {
                 producto: producto.id, recordar,
             });
-            ponerItem(item.id, data);
+            guardar(previa => previa && ({ ...previa, items: previa.items.map(i => (i.id === item.id ? data : i)) }));
         } catch (error) {
-            toast.error(mensajeDeError(error, 'No se ha podido guardar el producto'));
+            toast.error(esPasajero(error) ? 'Para cambiar de producto hace falta conexión.' : mensajeDeError(error, 'No se ha podido guardar el producto'));
         }
     };
 
-    const items = lista?.items ?? [];
+    const items = useMemo(() => {
+        if (!lista) return [];
+        // Lo apuntado para la lista de otra semana no se enseña aquí.
+        return aplicar(lista.items, anotaciones.filter(a => a.tipo !== 'crear' || a.datos.shopping_list === lista.id));
+    }, [lista, anotaciones]);
     const partes = repartir(items);
 
     return {
         lista, items, estado, cargar, ...partes,
+        sinConexion: conexion === 'sin',
+        porGuardar: anotaciones.length,
         resumen: estado !== 'listo' ? 'Cargando…'
             : partes.enLista.length === 0 ? 'Sin productos'
             : [

@@ -100,6 +100,16 @@ class CompraTests(APITestCase):
         self.assertEqual(yogures.lo_que_trae(1, 'unidades'), (6, 'unidades'))
         self.assertEqual(yogures.lo_que_trae(1, 'gramos'), (720, 'gramos'))
 
+    def test_lo_pedido_por_peso_entra_por_peso(self):
+        # Seis patatas de 220 g dan para 1.300 g. Apuntadas como "6 unidades" se
+        # contaban a 180 g y la lista volvía a pedir patatas recién compradas.
+        fruta = TipoProducto.objects.create(proveedor='MERCADONA', id_externo='p1', nombre='Patata', ruta='Fruta y verdura > Patata')
+        patata = self._producto(nombre='Patata', envase='Pieza', tamano=0.22, tipo=fruta)
+        self.assertEqual(patata.compra_para(1300, 'gramos').paquetes, 6)
+        self.assertEqual(patata.lo_que_trae(6, 'gramos'), (1320, 'gramos'))
+        self.assertEqual(patata.lo_que_trae(6, 'unidades'), (6, 'unidades'))
+        self.assertEqual(patata.lo_que_trae(6), (6, 'unidades'))        # Del ticket
+
     def test_sin_precio_no_se_inventa_un_cero(self):
         self.assertIsNone(self._producto(precio=None).compra_para(200, 'gramos'))
 

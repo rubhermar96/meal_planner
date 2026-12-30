@@ -291,6 +291,17 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
             shopping_list__group__members=self.request.user
         )
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        if datos.get('client_id'):
+            ya = datos['shopping_list'].items.filter(client_id=datos['client_id']).first()
+            if ya is not None:
+                return Response(self.get_serializer(ya).data)
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
     def perform_create(self, serializer):
         # Todo lo que se crea por esta vía es manual, así que sobrevive a las
         # puestas al día de la lista.

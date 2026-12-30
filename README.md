@@ -40,6 +40,18 @@ python manage.py test
 cd meal_frontend && npm test && npm run lint
 ```
 
+## Sin cobertura
+
+La lista de la compra se abre y se tacha sin conexión, y se guarda al recuperarla.
+La parte que abre la aplicación sin red solo va en la versión compilada, y los
+navegadores la exigen con HTTPS o en `localhost`. Para probarla en el ordenador:
+
+```bash
+cd meal_frontend && npm run build && npm run preview
+```
+
+Abre http://localhost:4173, entra en Compra y para los dos servidores.
+
 ## Precios
 
 `python manage.py actualizar_precios` copia el catálogo de Mercadona a la base de
@@ -56,4 +68,6 @@ que no entren en ella: es para uso personal y para lanzarla de vez en cuando.
 | `planner/ticket.py` | Leer el ticket digital de Mercadona |
 | `precios/catalogo.py` | Qué producto corresponde a cada ingrediente |
 | `recipes/medidas.py` | Pasar de piezas y cucharadas a gramos |
+| `meal_frontend/src/features/shopping_list/cola.js` | Lo que se tacha sin cobertura, hasta que se puede guardar |
+| `meal_frontend/src/sw.js` | Abrir la aplicación sin conexión |
 | `meal_frontend/src/index.css` | Colores y estilos, en claro y en oscuro |

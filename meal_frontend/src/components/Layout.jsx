@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { ArchiveBoxIcon, BookOpenIcon, CalendarIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
 import { SemanaProvider } from '../context/SemanaProvider';
+import { useVaciarCola } from '../features/shopping_list/hooks/useColaCompra';
 import { EnlaceCasa } from './EnlaceCasa';
 
 const SECCIONES = [
@@ -18,7 +19,10 @@ const claseAbajo = ({ isActive }) =>
     'flex min-h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-lg text-[13px] leading-4 ' +
     (isActive ? 'font-semibold text-tinta' : 'font-medium text-apagado');
 
-export const Layout = () => (
+export const Layout = () => {
+    useVaciarCola();
+
+    return (
     <SemanaProvider>
         <header className="sticky top-0 z-20 hidden h-[61px] items-center gap-8 border-b bg-fondo px-8 lg:flex">
             <span className="font-semibold tracking-[-0.01em]">MealPlanner</span>
@@ -46,4 +50,5 @@ export const Layout = () => (
             </div>
         </nav>
     </SemanaProvider>
-);
+    );
+};

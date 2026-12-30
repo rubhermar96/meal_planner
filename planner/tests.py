@@ -268,6 +268,16 @@ class ShoppingListItemTests(BaseDatosDePrueba):
         self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
         self.assertTrue(respuesta.json()['is_custom'])
 
+    def test_reintentar_lo_apuntado_sin_cobertura_no_lo_duplica(self):
+        datos = {'shopping_list': self.lista['id'], 'name': 'Hielo', 'quantity': 1, 'unit': 'unidades',
+                 'client_id': '8b0f6c2e-3f0b-4b0e-9d0a-2f6d1c1f7a11'}
+        primera = self.client.post('/api/shopping-list-items/', datos, format='json')
+        segunda = self.client.post('/api/shopping-list-items/', datos, format='json')
+        self.assertEqual((primera.status_code, segunda.status_code), (201, 200))
+        self.assertEqual(primera.json()['id'], segunda.json()['id'])
+        self.assertEqual(ShoppingListItem.objects.filter(name='Hielo').count(), 1)
+        self.assertEqual(self.client.post('/api/shopping-list-items/', {**datos, 'client_id': 'x'}, format='json').status_code, 400)
+
     def test_no_se_puede_anyadir_a_la_lista_de_otro_grupo(self):
         lista_ajena = ShoppingList.objects.create(
             group=self.grupo_ajeno, start_date='2026-02-01', end_date='2026-02-07'

@@ -14,6 +14,14 @@ const leerTachados = (clave) => {
     }
 };
 
+const leerCopia = (clave) => {
+    try {
+        return JSON.parse(localStorage.getItem(clave));
+    } catch {
+        return null;
+    }
+};
+
 /**
  * La lista para quien va al supermercado sin tener cuenta.
  *
@@ -23,15 +31,28 @@ const leerTachados = (clave) => {
 export const ListaCompartidaPage = () => {
     const { token } = useParams();
     const clave = `lista_${token}`;
-    const [lista, setLista] = useState(null);
+    const [lista, setLista] = useState(() => leerCopia(`${clave}_copia`));
+    const [sinConexion, setSinConexion] = useState(false);
     const [error, setError] = useState(false);
     const [tachados, setTachados] = useState(() => leerTachados(clave));
 
     useEffect(() => {
-        api.get(`shared-list/${token}/`)
-            .then(({ data }) => setLista(data))
-            .catch(() => setError(true));
-    }, [token]);
+        api.get(`shared-list/${token}/`, { timeout: 20000 })
+            .then(({ data }) => {
+                setLista(data);
+                try { localStorage.setItem(`${clave}_copia`, JSON.stringify(data)); } catch { /* sin espacio */ }
+            })
+            .catch((err) => {
+                if (err.response) {
+                    setLista(null);
+                    setError(true);
+                    localStorage.removeItem(`${clave}_copia`);
+                } else {
+                    // Sin cobertura sirve la que ya se vio, si la hay.
+                    setSinConexion(true);
+                }
+            });
+    }, [token, clave]);
 
     const alternar = (id) => {
         const copia = new Set(tachados);
@@ -54,6 +75,7 @@ export const ListaCompartidaPage = () => {
             </>
         );
     }
+    if (!lista && sinConexion) return marco(<p className="text-apagado" role="status">Sin conexión. Abre el enlace una vez con cobertura y podrás usarlo sin ella.</p>);
     if (!lista) return marco(<p className="text-apagado" role="status">Cargando…</p>);
 
     const hecho = (item) => item.is_purchased || tachados.has(item.id);

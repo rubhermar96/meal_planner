@@ -194,7 +194,8 @@ MEDIA_ROOT = os.environ.get('MEDIA_ROOT') or os.path.join(BASE_DIR, 'media')
 # CORS: el frontend vive en otro dominio, así que se declara por entorno.
 CORS_ALLOWED_ORIGINS = env_list(
     'CORS_ALLOWED_ORIGINS',
-    'http://localhost:5173,http://127.0.0.1:5173',
+    # 4173 es `npm run preview`, la versión compilada.
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173',
 )
 CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
 

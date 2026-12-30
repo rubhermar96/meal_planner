@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { addWeeks, parseISO } from 'date-fns';
+import { Link } from 'react-router-dom';
 import { Aviso } from '../../../components/Aviso';
 import { Hoja } from '../../../components/Hoja';
 import { NavegarSemana } from '../../../components/NavegarSemana';
@@ -153,7 +154,7 @@ export const PlannerPage = () => {
                 <Aviso>Para planificar hace falta una casa. Créala en el apartado Casa.</Aviso>
             ) : estado === 'error' ? (
                 <Aviso accion={<button type="button" onClick={menu.cargar} className="boton">Reintentar</button>}>
-                    No se ha podido cargar el menú.
+                    No se ha podido cargar el menú. Si no tienes cobertura, la <Link to="/shopping-list" className="enlace text-tinta">lista de la compra</Link> sí funciona.
                 </Aviso>
             ) : (
                 <div aria-busy={estado === 'cargando'} className={`transition-opacity ${estado === 'cargando' ? 'opacity-50' : ''}`}>
