@@ -29,6 +29,7 @@ from recipes.texto import clave
 from recipes.units import normalize_unit
 from users.models import PlanningGroup
 from .models import DailyPlan, PantryItem
+from .tandas import raciones_a_cocinar, tandas_de
 
 # Marca de "entró un básico" en ShoppingListItem.stored_unit.
 BASICO = 'basico'
@@ -116,14 +117,16 @@ def _sumar(raciones):
 
 
 def necesidades(grupo, desde, hasta):
-    """Todo lo que piden los platos sin cocinar de esos días."""
-    planes = (
+    """Todo lo que piden los platos sin cocinar de esos días. Las sobras, nada."""
+    planes = list(
         DailyPlan.objects
         .filter(group=grupo, date__range=[desde, hasta], meal__isnull=False, cooked__isnull=True)
         .select_related('meal')
         .prefetch_related('meal__ingredients__ingredient')
     )
-    return _sumar([(p.meal, p.target_servings) for p in planes])
+    tandas = tandas_de(planes)
+    raciones = [(p.meal, raciones_a_cocinar(p, tandas)) for p in planes]
+    return _sumar([(receta, personas) for receta, personas in raciones if personas])
 
 
 # --- Entrar y salir --------------------------------------------------------
@@ -213,12 +216,17 @@ def cocinar(plan):
     if plan.cooked or not plan.meal_id:
         return
     bloquear(plan.group)
+    if plan.cooked is False:
+        # Se había dicho que no, así que no contaba para su tanda.
+        plan.cooked = None
+        plan.save(update_fields=['cooked'])
     _gastar(plan)
 
 
 def _gastar(plan):
     gastado = []
-    lleva = _sumar([(plan.meal, plan.target_servings)])
+    personas = raciones_a_cocinar(plan, tandas_de([plan]))
+    lleva = _sumar([(plan.meal, personas)]) if personas else {}
     en_casa = PantryItem.objects.filter(
         group=plan.group_id, clave__in=lleva, is_staple=False, quantity__isnull=False
     )

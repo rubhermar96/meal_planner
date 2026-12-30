@@ -2,6 +2,7 @@ import { PlusIcon } from '@heroicons/react/24/outline';
 import { FRANJAS } from '../../../utils/franjas';
 import { diaCorto, diaLargo, iso } from '../../../utils/fechas';
 import { nombreDelPlan } from '../hooks/useMenu';
+import { notaDeTanda } from '../sobras';
 import { Hecho } from './Hecho';
 
 const CONTORNO = 'shadow-[inset_0_0_0_1.5px_var(--tinta)]';
@@ -42,13 +43,14 @@ export const SemanaEnTabla = ({ dias, planes, personasHabituales, abierto, onAbr
                                             key={plan.id}
                                             type="button"
                                             onClick={() => onAbrir(plan)}
-                                            aria-label={`${nombre} del ${diaLargo(dia)}: ${nombreDelPlan(plan)}`}
+                                            aria-label={[`${nombre} del ${diaLargo(dia)}: ${nombreDelPlan(plan)}`, notaDeTanda(plan)].filter(Boolean).join(', ')}
                                             className={`flex flex-1 flex-col gap-0.5 rounded-md px-2.5 py-3.5 text-left text-[15px] leading-5 font-medium hover:bg-linea/60 ${abierto?.plan === plan.id ? CONTORNO : ''}`}
                                         >
                                             <span className={`max-w-full break-words hyphens-auto ${plan.cooked ? 'font-normal text-apagado' : ''}`}>
                                                 {nombreDelPlan(plan)}
                                                 {plan.cooked && <Hecho />}
                                             </span>
+                                            {notaDeTanda(plan) && <span className="text-[13px] font-normal text-apagado">{notaDeTanda(plan)}</span>}
                                             {plan.meal && plan.target_servings !== personasHabituales && (
                                                 <span className="text-[13px] font-normal text-apagado">{plan.target_servings} pers.</span>
                                             )}

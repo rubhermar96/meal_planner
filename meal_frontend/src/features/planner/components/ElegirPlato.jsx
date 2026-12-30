@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { parseISO } from 'date-fns';
 import { Link } from 'react-router-dom';
 import { Segmentos } from '../../../components/Segmentos';
 import { FRANJAS } from '../../../utils/franjas';
@@ -7,12 +8,13 @@ import { useAuth } from '../../auth/hooks/useAuth';
 import { loQueFalta } from '../../pantry/textos';
 import { costePorPersona } from '../../recipes/coste';
 import { encaja, liso, ordenarParaFranja } from '../../recipes/orden';
+import { momento, nombreDelPlan } from '../hooks/useMenu';
 
 /**
- * Qué se come: una receta, algo escrito sin más o fuera de casa.
+ * Qué se come: una receta, lo que sobre de otro día, algo escrito sin más o fuera.
  * `onElegir` recibe lo que hay que guardar en el plan.
  */
-export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias, costes, estaSemana, onElegir }) => {
+export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias, costes, estaSemana, sobras, personas, onElegir }) => {
     const { user } = useAuth();
     const [texto, setTexto] = useState('');
     const [guardando, setGuardando] = useState(false);
@@ -28,6 +30,7 @@ export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias,
     const opciones = ordenarParaFranja(
         (recetas ?? []).filter(r => encaja(r, texto)), { franja, historial, estaSemana, sugerencias }
     );
+    const sobrasQueEncajan = sobras.filter(p => liso(`sobras de ${nombreDelPlan(p)}`).includes(liso(escrito)));
     const yaExiste = opciones.some(r => liso(r.name) === liso(escrito));
 
     const detalle = (receta) => [
@@ -75,6 +78,25 @@ export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias,
                     <button type="button" onClick={() => elegir({ custom_name: libre })} className="boton mt-2.5 w-full">
                         <span className="min-w-0 break-words">Añadir «{libre}» sin receta</span>
                     </button>
+                )}
+
+                {sobrasQueEncajan.length > 0 && (
+                    <>
+                        <h3 className="rotulo pt-4">Sobras</h3>
+                        <ul className="divide-y border-b">
+                            {sobrasQueEncajan.map(p => (
+                                <li key={p.id}>
+                                    <button type="button" onClick={() => elegir({ leftover_of: p.id })} className="block min-h-14 w-full py-2 text-left">
+                                        <span className="block leading-5 font-medium break-words">{nombreDelPlan(p)}</span>
+                                        <span className="nota block">
+                                            {momento(parseISO(p.date), p.meal_slot)} · {p.cooked ? 'ya está hecho' : `se cocinará para ${p.cook_servings + personas}`}
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                        {opciones.length > 0 && <h3 className="rotulo pt-4">Recetas</h3>}
+                    </>
                 )}
 
                 {recetas === null ? (

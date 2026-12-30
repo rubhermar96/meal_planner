@@ -1,4 +1,6 @@
+from collections import defaultdict
 from datetime import timedelta
+from uuid import uuid4
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
@@ -165,6 +167,8 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
             )
         }
 
+        # Lo que se cocinaba junto se sigue cocinando junto, pero en una tanda nueva.
+        tandas = defaultdict(uuid4)
         nuevos = []
         for plan in originales:
             dia = plan.date + desplazamiento
@@ -178,6 +182,7 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
                 target_servings=plan.target_servings,
                 is_eating_out=plan.is_eating_out,
                 custom_name=plan.custom_name,
+                batch=tandas[plan.batch] if plan.batch else None,
             ))
 
         DailyPlan.objects.bulk_create(nuevos)

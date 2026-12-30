@@ -42,6 +42,10 @@ class DailyPlan(models.Model):
     # Lo que se descontó del almacén, para poder devolverlo tal cual.
     consumed = models.JSONField(default=list, blank=True, editable=False)
 
+    # Los platos que se cocinan juntos comparten tanda: el primero se cocina y los
+    # demás son sobras (ver tandas.py). Vacío: se cocina solo para ese día.
+    batch = models.UUIDField(null=True, blank=True, db_index=True, verbose_name="Tanda")
+
     target_servings = models.PositiveIntegerField(
         default=4, validators=[MinValueValidator(1)], verbose_name="Raciones para este día",
     )

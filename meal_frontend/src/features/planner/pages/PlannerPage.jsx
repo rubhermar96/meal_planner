@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { addWeeks, parseISO } from 'date-fns';
+import { addDays, addWeeks, parseISO } from 'date-fns';
 import { Link } from 'react-router-dom';
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
+import { pedirTodo } from '../../../api/axios';
 import { Aviso } from '../../../components/Aviso';
 import { Hoja } from '../../../components/Hoja';
 import { NavegarSemana } from '../../../components/NavegarSemana';
@@ -23,6 +24,7 @@ import { ElegirPlato } from '../components/ElegirPlato';
 import { SemanaEnLista } from '../components/SemanaEnLista';
 import { SemanaEnTabla } from '../components/SemanaEnTabla';
 import { momento, nombreDelPlan, useMenu } from '../hooks/useMenu';
+import { posiblesSobras } from '../sobras';
 
 const ORDEN_DE_HUECOS = ['LUNCH', 'DINNER', 'BREAKFAST', 'SNACK'];
 
@@ -43,6 +45,8 @@ export const PlannerPage = () => {
     // { tipo: 'elegir', fecha, franja, planId? } | { tipo: 'plato', planId } | { tipo: 'linea', id } | { tipo: 'gasto' }
     const [hoja, setHoja] = useState(null);
     const cerrar = () => setHoja(null);
+    // Los últimos días de la semana anterior: el lunes puede haber sobras del domingo.
+    const [deAntes, setDeAntes] = useState([]);
 
     const { planes, estado } = menu;
     const estaSemana = useMemo(() => new Set(planes.map(p => p.meal).filter(Boolean)), [planes]);
@@ -54,6 +58,11 @@ export const PlannerPage = () => {
         setHoja({ tipo: 'elegir', fecha, franja: slot ?? libre, planId });
         recetario.cargar();
         cargarCostes();
+        if (dia < addDays(dias[0], 3)) {
+            pedirTodo('plans/', { group: grupoId, start_date: iso(addDays(dias[0], -3)), end_date: iso(addDays(dias[0], -1)) })
+                .then(setDeAntes)
+                .catch(() => { /* Se ofrecen las de esta semana y ya está */ });
+        }
     };
 
     const abrirPlato = (p) => {
@@ -91,6 +100,8 @@ export const PlannerPage = () => {
                     historial={recetario.historial}
                     sugerencias={recetario.sugerencias}
                     costes={costes}
+                    sobras={posiblesSobras([...deAntes.filter(p => p.date < inicio), ...planes], hoja.fecha, hoja.franja, hoja.planId)}
+                    personas={plan?.target_servings ?? personasHabituales}
                     estaSemana={estaSemana}
                     onElegir={elegir}
                 />
@@ -105,6 +116,11 @@ export const PlannerPage = () => {
                     dias={dias}
                     onCocinar={async (hecho) => { if (await menu.cocinar(plan, hecho)) cerrar(); }}
                     onPersonas={(n) => menu.cambiarPersonas(plan, n)}
+                    onSobras={async (fecha, slot) => {
+                        const bien = await menu.poner(parseISO(fecha), fecha, slot, { leftover_of: plan.id }, plan.target_servings);
+                        if (bien && !esEscritorio) cerrar();
+                    }}
+                    onCocinarAparte={async () => { if (await menu.cocinarAparte(plan) && !esEscritorio) cerrar(); }}
                     onMover={async (fecha, slot) => {
                         const bien = await menu.mover(plan, parseISO(fecha), fecha, slot);
                         // En el móvil la hoja taparía el resultado y el "Deshacer".

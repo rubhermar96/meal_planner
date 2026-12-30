@@ -1,8 +1,10 @@
 from decimal import Decimal
+from uuid import uuid4
 
+from django.db import transaction
 from rest_framework import serializers
 from .compra import elegir_productos, sincronizar_lista
-from . import almacen, gastos
+from . import almacen, gastos, tandas
 from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem
 from precios.serializers import resumen_de_producto
 from recipes.categorias import CATEGORIAS
@@ -39,7 +41,17 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
     # Al leer, queremos ver todos los datos de la comida (nombre, foto, etc), no solo el ID
     meal_details = MealSerializer(source='meal', read_only=True)
 
+    # Con esto se ponen las sobras de otro plato: toma de él lo que se come.
+    leftover_of = serializers.PrimaryKeyRelatedField(
+        queryset=DailyPlan.objects.all(), write_only=True, required=False)
+    # De qué plato son sobras, o qué sobras deja este.
+    leftover_from = serializers.SerializerMethodField()
+    leftovers = serializers.SerializerMethodField()
+    # Para cuántos se cocina ese día, sobras incluidas. Cero si no se cocina.
+    cook_servings = serializers.SerializerMethodField()
+
     user_scoped_fields = {
+        'leftover_of': lambda qs, user: qs.filter(group__members=user),
         'group': lambda qs, user: qs.filter(members=user),
         # Las mías y las de quienes comparten grupo conmigo: si se ven en el
         # recetario, también se pueden poner en el menú.
@@ -50,15 +62,68 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
 
     class Meta:
         model = DailyPlan
-        fields = ['id', 'date', 'group', 'meal', 'meal_details', 'target_servings', 'meal_slot', 'is_eating_out', 'custom_name', 'cooked']
+        fields = ['id', 'date', 'group', 'meal', 'meal_details', 'target_servings', 'meal_slot', 'is_eating_out', 'custom_name', 'cooked',
+                  'batch', 'leftover_of', 'leftover_from', 'leftovers', 'cook_servings']
         read_only_fields = ['cooked']   # Tiene su propia acción: mueve el almacén
         extra_kwargs = {
             'meal': {'required': False, 'allow_null': True}
         }
 
+    def _tandas(self, obj):
+        """Las de todo el listado de una vez, no plato a plato."""
+        cache = self.context.setdefault('_tandas', {})
+        if obj.batch and obj.batch not in cache:
+            listado = self.parent.instance if isinstance(self.parent, serializers.ListSerializer) else [obj]
+            cache.update(tandas.tandas_de(listado))
+        return cache
+
+    @staticmethod
+    def _cuando(plato):
+        return {'id': plato.id, 'date': plato.date, 'meal_slot': plato.meal_slot}
+
+    def get_leftover_from(self, obj):
+        origen = tandas.de_que_sobra(obj, self._tandas(obj))
+        return self._cuando(origen) if origen else None
+
+    def get_leftovers(self, obj):
+        tanda = self._tandas(obj).get(obj.batch)
+        cocina = tanda and tanda.cocina and tanda.cocina.pk == obj.pk
+        return [self._cuando(p) for p in tanda.sobras] if cocina else []
+
+    def get_cook_servings(self, obj):
+        return tandas.raciones_a_cocinar(obj, self._tandas(obj))
+
+    def _poner_sobras(self, data, origen, valor):
+        """Lo que se come, y la tanda, salen del plato original."""
+        if origen.group_id != getattr(valor('group'), 'pk', None) or origen.pk == getattr(self.instance, 'pk', None):
+            raise serializers.ValidationError({'leftover_of': ["Ese plato no está en este menú."]})
+        tanda = tandas.tandas_de([origen]).get(origen.batch)
+        cocina = tanda and tanda.cocina or origen
+        cuando = tandas.momento(valor('date'), valor('meal_slot') or 'LUNCH')
+        if cuando <= tandas.momento(cocina.date, cocina.meal_slot):
+            raise serializers.ValidationError({'leftover_of': ["Las sobras tienen que ser para después de cocinarlo."]})
+        if tanda and any(tandas.momento(p.date, p.meal_slot) == cuando for p in tanda.platos if p.pk != getattr(self.instance, 'pk', None)):
+            raise serializers.ValidationError({'leftover_of': ["Ya están puestas ahí."]})
+        data.update(meal=origen.meal, custom_name=origen.custom_name, is_eating_out=origen.is_eating_out)
+        data['batch'] = origen.batch or uuid4()
+
+    def _tanda_que_valga(self, grupo, batch, plato):
+        """
+        Al deshacer se vuelve a mandar la tanda que tenía. Solo vale si sigue
+        habiendo algo de ella y es el mismo plato.
+        """
+        otros = DailyPlan.objects.filter(group=grupo, batch=batch).exclude(pk=getattr(self.instance, 'pk', None))
+        platos = {(p.meal_id, p.custom_name or '') for p in otros}
+        return batch if platos == {plato} else None
+
     def validate(self, data):
         def valor(campo):
             return data.get(campo, getattr(self.instance, campo, None))
+
+        origen = data.pop('leftover_of', None)
+        if origen is not None:
+            self._poner_sobras(data, origen, valor)
+        self._origen = origen
 
         meal, group = valor('meal'), valor('group')
         nombre = (valor('custom_name') or '').strip()
@@ -70,7 +135,11 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
         if not meal and not nombre:
             raise serializers.ValidationError("Elige una receta o escribe qué vais a comer.")
 
-        if meal and group and meal.user_id != self.context['request'].user.id:
+        if origen is None and data.get('batch'):
+            data['batch'] = self._tanda_que_valga(group, data['batch'], (getattr(meal, 'pk', None), nombre))
+
+        # Las sobras de algo que ya está en el menú valen aunque su autor se haya ido.
+        if origen is None and meal and group and meal.user_id != self.context['request'].user.id:
             if not group.members.filter(pk=meal.user_id).exists():
                 raise serializers.ValidationError(
                     {'meal': ["Esa receta es de alguien que no está en este grupo."]}
@@ -79,9 +148,31 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
         return data
 
     # Si cambia algo de esto, lo que se descontó del almacén ya no vale.
-    CAMBIAN_LO_COCINADO = ('meal', 'target_servings', 'date')
+    CAMBIAN_LO_COCINADO = ('meal', 'target_servings', 'date', 'batch')
+    LO_QUE_SE_COME = ('meal', 'custom_name', 'is_eating_out')
 
+    def _estrenar_tanda(self, datos):
+        """Hasta que alguien pone sus sobras, un plato no tiene tanda."""
+        origen = self._origen
+        if origen is None or origen.batch is not None:
+            return
+        if not DailyPlan.objects.filter(pk=origen.pk, batch__isnull=True).update(batch=datos['batch']):
+            # Otra persona acaba de poner unas: se comparte la suya.
+            origen.refresh_from_db(fields=['batch'])
+            datos['batch'] = origen.batch
+
+    @transaction.atomic
+    def create(self, validated_data):
+        self._estrenar_tanda(validated_data)
+        return super().create(validated_data)
+
+    @transaction.atomic
     def update(self, instance, validated_data):
+        self._estrenar_tanda(validated_data)
+        if 'batch' not in validated_data and any(
+            c in validated_data and validated_data[c] != getattr(instance, c) for c in self.LO_QUE_SE_COME
+        ):
+            validated_data['batch'] = None      # Ya es otro plato
         cambia = any(
             c in validated_data and validated_data[c] != getattr(instance, c)
             for c in self.CAMBIAN_LO_COCINADO

@@ -78,6 +78,7 @@ lo que alguien ponga que ha pagado, ocupa su lugar.
 | `planner/ticket.py` | Leer el ticket digital de Mercadona |
 | `precios/catalogo.py` | Qué producto corresponde a cada ingrediente |
 | `precios/coste.py` | Lo que cuesta cocinar una receta |
+| `planner/tandas.py` | Cocinar una vez y comer varias: qué se cocina y qué son sobras |
 | `planner/gastos.py` | Lo gastado cada semana en la compra |
 | `recipes/medidas.py` | Pasar de piezas y cucharadas a gramos |
 | `meal_frontend/src/features/shopping_list/cola.js` | Lo que se tacha sin cobertura, hasta que se puede guardar |

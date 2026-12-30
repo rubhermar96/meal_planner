@@ -5,6 +5,7 @@ import { mensajeDeError } from '../../../utils/errores';
 import { diaLargo } from '../../../utils/fechas';
 import { franja } from '../../../utils/franjas';
 import { enumerar } from '../../pantry/textos';
+import { delDia } from '../sobras';
 
 export const nombreDelPlan = (plan) => plan.meal_details?.name ?? plan.custom_name ?? 'Sin nombre';
 
@@ -15,7 +16,12 @@ const loQueSeCome = (plan) => ({
     meal: plan.meal,
     custom_name: plan.custom_name,
     is_eating_out: plan.is_eating_out,
+    // Si se cocinaba junto con otros días, para volver con ellos.
+    batch: plan.batch,
 });
+
+/** Si se quita lo que se iba a cocinar, a quién le toca ahora. */
+const yAhora = (plan) => (plan.leftovers.length ? `. Se cocinará ${delDia(plan.leftovers[0].date, plan.date).replace(/^del/, 'el')}` : '');
 
 /**
  * El menú de una semana y todo lo que se puede hacer con él.
@@ -68,8 +74,10 @@ export const useMenu = ({ grupoId, inicio, fin }) => {
         pendiente.current = null;
         clearTimeout(temporizador);
         try {
-            await api.patch(`plans/${id}/`, { target_servings: personas });
+            const { data } = await api.patch(`plans/${id}/`, { target_servings: personas });
             setVersion(v => v + 1);
+            // Si hay sobras, cambia también para cuántos se cocina el otro día.
+            if (data.batch && !pendiente.current) await cargar();
         } catch (error) {
             toast.error(mensajeDeError(error, 'No se ha podido guardar'));
             cargar();
@@ -96,23 +104,30 @@ export const useMenu = ({ grupoId, inicio, fin }) => {
         const { data } = await api.post('plans/', {
             group: grupoId, date: fecha, meal_slot: slot, target_servings: personas, ...comida,
         });
-        return [`${nombreDelPlan(data)} · ${momento(dia, slot)}`, () => api.delete(`plans/${data.id}/`)];
+        const que = data.leftover_from ? `Sobras de ${nombreDelPlan(data)}` : nombreDelPlan(data);
+        return [`${que} · ${momento(dia, slot)}`, () => api.delete(`plans/${data.id}/`)];
     }, 'No se ha podido añadir');
 
     const cambiar = (plan, comida) => hacer(async () => {
         const vacio = { meal: null, custom_name: null, is_eating_out: false };
         const { data } = await api.patch(`plans/${plan.id}/`, { ...vacio, ...comida });
-        return [`${nombreDelPlan(data)} en lugar de ${nombreDelPlan(plan)}`,
+        return [`${nombreDelPlan(data)} en lugar de ${nombreDelPlan(plan)}${yAhora(plan)}`,
             () => api.patch(`plans/${plan.id}/`, loQueSeCome(plan))];
     }, 'No se ha podido cambiar');
 
     const quitar = (plan) => hacer(async () => {
         await api.delete(`plans/${plan.id}/`);
-        return [`${nombreDelPlan(plan)} quitado`, () => api.post('plans/', {
+        return [`${nombreDelPlan(plan)} quitado${yAhora(plan)}`, () => api.post('plans/', {
             group: plan.group, date: plan.date, meal_slot: plan.meal_slot,
             target_servings: plan.target_servings, ...loQueSeCome(plan),
         })];
     }, 'No se ha podido quitar');
+
+    /** Deja de ser sobras: se compra y se cocina ese día. */
+    const cocinarAparte = (plan) => hacer(async () => {
+        await api.patch(`plans/${plan.id}/`, { batch: null });
+        return [`${nombreDelPlan(plan)}: se cocina ese día`, () => api.patch(`plans/${plan.id}/`, { batch: plan.batch })];
+    }, 'No se ha podido cambiar');
 
     const mover = (plan, dia, fecha, slot) => hacer(async () => {
         const { data } = await api.post(`plans/${plan.id}/move/`, { date: fecha, meal_slot: slot });
@@ -164,6 +179,6 @@ export const useMenu = ({ grupoId, inicio, fin }) => {
 
     return {
         planes, estado, version, cargar,
-        poner, cambiar, quitar, mover, cocinar, repetir, completar, copiarSemana, cambiarPersonas,
+        poner, cambiar, quitar, mover, cocinarAparte, cocinar, repetir, completar, copiarSemana, cambiarPersonas,
     };
 };

@@ -2,6 +2,7 @@ import { PlusIcon } from '@heroicons/react/24/outline';
 import { FRANJAS, franja } from '../../../utils/franjas';
 import { diaCorto, diaLargo, iso } from '../../../utils/fechas';
 import { nombreDelPlan } from '../hooks/useMenu';
+import { notaDeTanda } from '../sobras';
 import { Hecho } from './Hecho';
 
 /**
@@ -41,6 +42,7 @@ export const SemanaEnLista = ({ dias, planes, personasHabituales, onAbrir, onAny
                             <span className={`min-w-0 flex-1 break-words ${plan.cooked ? 'text-apagado' : 'font-medium'}`}>
                                 {nombreDelPlan(plan)}
                                 {plan.cooked && <Hecho />}
+                                {notaDeTanda(plan) && <span className="nota block font-normal">{notaDeTanda(plan)}</span>}
                             </span>
                             {plan.meal && plan.target_servings !== personasHabituales && (
                                 <span className="pl-1.5 text-[13px] whitespace-nowrap text-apagado">

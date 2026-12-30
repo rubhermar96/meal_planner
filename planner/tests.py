@@ -10,6 +10,7 @@ Cubren:
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -890,8 +891,8 @@ class MenuTests(BaseDatosDePrueba):
                 self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-class AlmacenTests(BaseDatosDePrueba):
-    """Lo que hay en casa entra al comprar y sale al cocinar."""
+class CasaConGarbanzos(BaseDatosDePrueba):
+    """Atajos para planificar, comprar y cocinar lo mismo que hace la aplicación."""
 
     HOY = date(2026, 1, 5)      # Lunes
 
@@ -941,6 +942,10 @@ class AlmacenTests(BaseDatosDePrueba):
         respuesta = self.client.post(f'/api/plans/{plan.id}/cook/', {'cooked': hecho}, format='json')
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK, respuesta.content)
         return respuesta.json()
+
+
+class AlmacenTests(CasaConGarbanzos):
+    """Lo que hay en casa entra al comprar y sale al cocinar."""
 
     # -- Entra al comprar
     def test_al_tachar_entra_el_paquete_entero(self):
@@ -1347,6 +1352,186 @@ class TicketTests(BaseDatosDePrueba):
         self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('PDF', respuesta.json()['error'])
         self.assertIn('Falta', self.client.post('/api/pantry/ticket/', {'group': self.mi_grupo.id}).json()['error'])
+
+
+class SobrasTests(CasaConGarbanzos):
+    """Cocinar una vez y comer varias."""
+
+    def _sobras(self, plan, dia, franja='LUNCH', personas=6, **datos):
+        return self.client.post('/api/plans/', {
+            'group': self.mi_grupo.id, 'date': self.HOY + timedelta(days=dia), 'meal_slot': franja,
+            'target_servings': personas, 'leftover_of': plan.id, **datos}, format='json')
+
+    def _semana(self, semana=0):
+        lunes = self.HOY + timedelta(weeks=semana)
+        respuesta = self.client.get(
+            f'/api/plans/?group={self.mi_grupo.id}&start_date={lunes}&end_date={lunes + timedelta(days=6)}')
+        return {p['id']: p for p in resultados(respuesta)}
+
+    def _pide(self, semana=0):
+        """Gramos de garbanzos en la lista (50 por persona)."""
+        lista = self._lista(semana)
+        return lista['Garbanzos']['quantity'] if lista else 0
+
+    def test_se_compra_y_se_cocina_para_todos_los_dias(self):
+        plan = self._plan(0)
+        self.assertEqual(self._pide(), 300)
+        sobras = self._sobras(plan, 2, personas=4).json()
+        self.assertEqual((sobras['meal'], sobras['cook_servings'], sobras['leftover_from']['id']), (self.mi_receta.id, 0, plan.id))
+        self.assertEqual(self._pide(), 500)
+
+        cocinado = self._semana()[plan.id]
+        self.assertEqual((cocinado['target_servings'], cocinado['cook_servings']), (6, 10))
+        self.assertEqual([s['id'] for s in cocinado['leftovers']], [sobras['id']])
+
+        self._anyadir('Garbanzos', 1, 'kg')
+        self.assertEqual(self._cocinar(plan)['consumed'][0]['quantity'], 500)
+        self.es_dia(self.HOY + timedelta(days=3))
+        self.assertEqual(self._en_casa(), {'Garbanzos': (500, 'gramos')})      # El miércoles no gasta más
+        self.assertTrue(self._semana()[sobras['id']]['cooked'])
+
+    def test_si_ya_estaba_hecho_no_se_gasta_ni_se_compra_mas(self):
+        self._anyadir('Garbanzos', 300, 'g')
+        plan = self._plan(0)
+        self._cocinar(plan)
+        self._sobras(plan, 1)
+        self.assertEqual((self._en_casa(), self._pide()), ({}, 0))
+
+    def test_cambiar_las_raciones_de_las_sobras_cambia_la_compra(self):
+        plan = self._plan(0)
+        sobras = self._sobras(plan, 1).json()
+        self.client.patch(f"/api/plans/{sobras['id']}/", {'target_servings': 2}, format='json')
+        self.assertEqual(self._pide(), 400)
+        self.client.delete(f"/api/plans/{sobras['id']}/")
+        self.assertEqual((self._pide(), self._semana()[plan.id]['cook_servings']), (300, 6))
+
+    def test_las_sobras_del_domingo_se_compran_esa_semana(self):
+        plan = self._plan(6)
+        sobras = self._sobras(plan, 7).json()
+        self.assertEqual((self._pide(), self._pide(1)), (600, 0))
+        self.assertEqual(self._semana(1)[sobras['id']]['leftover_from']['date'], '2026-01-11')
+
+    def test_si_se_quita_el_primero_se_cocina_el_siguiente_y_se_puede_deshacer(self):
+        plan = self._plan(0)
+        sobras = self._sobras(plan, 2, personas=4).json()
+        batch = self._semana()[plan.id]['batch']
+        self.client.delete(f'/api/plans/{plan.id}/')
+        self.assertEqual(self._semana()[sobras['id']]['cook_servings'], 4)
+        self.assertEqual(self._pide(), 200)
+
+        # Deshacer: se vuelve a crear con la tanda que tenía.
+        otra = self.client.post('/api/plans/', {
+            'group': self.mi_grupo.id, 'date': self.HOY, 'meal': self.mi_receta.id, 'meal_slot': 'LUNCH',
+            'target_servings': 6, 'batch': batch}, format='json').json()
+        self.assertEqual((otra['cook_servings'], self._pide()), (10, 500))
+
+    def test_si_al_final_no_se_hizo_se_cocina_el_siguiente(self):
+        self._anyadir('Garbanzos', 1, 'kg')
+        plan = self._plan(0)
+        sobras = self._sobras(plan, 2).json()
+        self._cocinar(plan)
+        self._cocinar(plan, False)
+        self.assertEqual(self._semana()[sobras['id']]['cook_servings'], 6)
+        self.assertEqual(self._en_casa()['Garbanzos'][0], 1000)
+        self.assertEqual(self._semana()[plan.id]['leftovers'], [])
+        # Y si al final sí, vuelve a contar para los dos días.
+        self._cocinar(plan)
+        self.assertEqual(self._en_casa()['Garbanzos'][0], 400)
+
+    def test_si_se_cambia_el_orden_se_cocina_el_que_queda_primero(self):
+        plan = self._plan(1)
+        sobras = self._sobras(plan, 3, personas=2).json()
+        self.client.post(f'/api/plans/{plan.id}/move/', {'date': '2026-01-09', 'meal_slot': 'LUNCH'}, format='json')
+        semana = self._semana()
+        self.assertEqual((semana[sobras['id']]['cook_servings'], semana[plan.id]['cook_servings']), (8, 0))
+        self.assertEqual(self._pide(), 400)
+
+    def test_lo_ya_cocinado_no_se_cocina_dos_veces_aunque_se_muevan_las_sobras_delante(self):
+        self._anyadir('Garbanzos', 2, 'kg')
+        plan = self._plan(1)
+        sobras = self._sobras(plan, 2).json()
+        self._cocinar(plan)
+        self.client.post(f"/api/plans/{sobras['id']}/move/", {'date': '2026-01-05', 'meal_slot': 'DINNER'}, format='json')
+        self.es_dia(self.HOY + timedelta(days=4))
+        self.assertEqual(self._en_casa()['Garbanzos'][0], 1400)
+
+    def test_si_un_dia_se_cambia_de_plato_deja_la_tanda(self):
+        otra = self._receta('Arroz', ('Arroz', 100, 'gramos'))
+        plan = self._plan(0)
+        sobras = self._sobras(plan, 2).json()
+        batch = self._semana()[plan.id]['batch']
+        ruta = f'/api/plans/{plan.id}/'
+        cambiado = self.client.patch(ruta, {'meal': otra.id, 'custom_name': None, 'is_eating_out': False}, format='json').json()
+        self.assertIsNone(cambiado['batch'])
+        self.assertEqual((self._semana()[sobras['id']]['cook_servings'], self._pide()), (6, 300))
+        # Con otro plato la tanda no cuela; con el suyo, sí.
+        self.assertIsNone(self.client.patch(ruta, {'batch': batch}, format='json').json()['batch'])
+        self.client.patch(ruta, {'meal': self.mi_receta.id, 'batch': batch}, format='json')
+        self.assertEqual((self._semana()[plan.id]['cook_servings'], self._pide()), (12, 600))
+
+    def test_se_puede_cocinar_aparte(self):
+        plan = self._plan(0)
+        sobras = self._sobras(plan, 2).json()
+        self.client.patch(f"/api/plans/{sobras['id']}/", {'batch': None}, format='json')
+        self.assertEqual([p['cook_servings'] for p in self._semana().values()], [6, 6])
+        self.assertEqual(self._pide(), 600)
+
+    def test_un_plato_que_ya_estaba_puede_pasar_a_ser_sobras_de_otro(self):
+        plan = self._plan(0)
+        otro = self._plan(1, receta=self._receta('Arroz', ('Arroz', 100, 'gramos')))
+        datos = self.client.patch(f'/api/plans/{otro.id}/', {
+            'meal': None, 'custom_name': None, 'is_eating_out': False, 'leftover_of': plan.id}, format='json').json()
+        self.assertEqual((datos['meal'], datos['leftover_from']['id']), (self.mi_receta.id, plan.id))
+        self.assertEqual(list(self._lista()), ['Garbanzos'])
+
+    def test_tambien_sin_receta(self):
+        plan = DailyPlan.objects.create(group=self.mi_grupo, date=self.HOY, custom_name='Cocido de la abuela', meal_slot='LUNCH')
+        datos = self._sobras(plan, 1).json()
+        self.assertEqual((datos['custom_name'], datos['leftover_from']['id']), ('Cocido de la abuela', plan.id))
+
+    def test_las_sobras_van_despues_y_una_sola_vez(self):
+        plan = self._plan(2)
+        for dia, franja in ((1, 'DINNER'), (2, 'BREAKFAST'), (2, 'LUNCH')):
+            with self.subTest(dia=dia, franja=franja):
+                self.assertEqual(self._sobras(plan, dia, franja).status_code, 400)
+        primera = self._sobras(plan, 2, 'DINNER').json()
+        self.assertEqual(self._sobras(plan, 2, 'DINNER').status_code, 400)
+        # Las sobras de unas sobras son del mismo guiso, que se cocinó el primer día.
+        self.assertEqual(self._sobras(DailyPlan.objects.get(pk=primera['id']), 3).json()['leftover_from']['id'], plan.id)
+        self.assertEqual(self._semana()[plan.id]['cook_servings'], 18)
+
+    def test_no_se_ponen_sobras_de_otra_casa_ni_se_mezclan_tandas(self):
+        ajeno = DailyPlan.objects.create(
+            group=self.grupo_ajeno, date=self.HOY, meal=self.receta_ajena, meal_slot='LUNCH', batch=uuid4())
+        self.assertEqual(self._sobras(ajeno, 1).status_code, 400)
+        mio = self._plan(0)
+        self.client.patch(f'/api/plans/{mio.id}/', {'batch': str(ajeno.batch)}, format='json')
+        mio.refresh_from_db()
+        self.assertIsNone(mio.batch)
+        for valor in ('x', 99999, None):
+            with self.subTest(valor=valor):
+                self.assertEqual(self._sobras(mio, 1, leftover_of=valor).status_code, 400)
+
+    def test_copiar_la_semana_copia_tambien_las_sobras(self):
+        self._sobras(self._plan(0), 2)
+        self.client.post('/api/plans/copy_week/', {
+            'group': self.mi_grupo.id, 'source_start': '2026-01-05', 'target_start': '2026-01-12'}, format='json')
+        copia = self._semana(1).values()
+        self.assertEqual(sorted(p['cook_servings'] for p in copia), [0, 12])
+        self.assertNotEqual({p['batch'] for p in copia}, {p['batch'] for p in self._semana().values()})
+        self.assertEqual((self._pide(), self._pide(1)), (600, 600))
+
+    def test_ver_la_semana_no_hace_mas_consultas_cuantas_mas_sobras_hay(self):
+        def consultas():
+            with CaptureQueriesContext(connection) as contexto:
+                self._semana()
+            return len(contexto)
+
+        self._sobras(self._plan(0), 1)
+        pocas = consultas()
+        for dia in (2, 4):
+            self._sobras(self._plan(dia), dia + 1)
+        self.assertEqual(consultas(), pocas)
 
 
 class GastosTests(BaseDatosDePrueba):
