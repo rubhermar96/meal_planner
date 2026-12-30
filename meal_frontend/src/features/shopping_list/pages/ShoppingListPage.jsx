@@ -1,10 +1,10 @@
 import { lazy, useState } from 'react';
 import { ShareIcon } from '@heroicons/react/24/outline';
 import api from '../../../api/axios';
-import { Aviso } from '../../../components/Aviso';
 import { BotonPDF } from '../../../components/BotonPDF';
 import { NavegarSemana } from '../../../components/NavegarSemana';
 import { Pagina } from '../../../components/Pagina';
+import { SinCasa } from '../../../components/SinCasa';
 import { useSemana } from '../../../hooks/useSemana';
 import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
@@ -68,7 +68,7 @@ export const ShoppingListPage = () => {
             onCerrarHoja={cerrar}
         >
             {!activeGroup ? (
-                <Aviso>Para tener una lista hace falta una casa. Créala en el apartado Casa.</Aviso>
+                <SinCasa />
             ) : (
                 <>
                     <ListaCompra compra={compra} onAbrir={(i) => setAbierto(i.id)} onGasto={() => setAbierto('gasto')} marcarNuevos />

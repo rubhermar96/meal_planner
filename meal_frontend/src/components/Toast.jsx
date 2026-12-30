@@ -7,8 +7,10 @@ import { mensajeDeError } from '../utils/errores';
  *
  * Solo hay uno a la vez: el último es el que importa. Lo que se puede deshacer
  * lleva su botón, en lugar de preguntar "¿seguro?" antes de cada cosa.
+ *
+ * No estorba: lo que hay debajo se puede pulsar a través de él, menos el botón.
  */
-const DURACION = { exito: 4000, info: 5000, error: 7000, deshacer: 7000 };
+const DURACION = { exito: 2500, info: 4000, error: 7000, deshacer: 7000 };
 
 export const ToastProvider = ({ children }) => {
     const [aviso, setAviso] = useState(null);
@@ -65,18 +67,16 @@ export const ToastProvider = ({ children }) => {
                 popover="manual"
                 role="status"
                 aria-live="polite"
-                className="fixed inset-x-3 top-auto bottom-[calc(84px+env(safe-area-inset-bottom))] m-0 mx-auto w-auto max-w-lg border-0 bg-transparent p-0 lg:right-auto lg:bottom-6 lg:left-8 lg:mx-0 lg:min-w-80"
+                className="fixed inset-x-3 top-auto bottom-[calc(84px+env(safe-area-inset-bottom))] m-0 mx-auto w-auto max-w-lg pointer-events-none border-0 bg-transparent p-0 lg:right-auto lg:bottom-6 lg:left-8 lg:mx-0 lg:min-w-80"
             >
                 {aviso && (
-                    <div className="flex items-center gap-3 rounded-lg border border-[#43464d] bg-[#17181a] py-1 pr-1.5 pl-4 text-[15px] leading-5 text-white">
+                    <div className="flex items-center gap-3 rounded-lg border border-[#43464d] bg-[#17181a] py-1 pr-4 pl-4 text-[15px] has-[button]:pr-1.5 leading-5 text-white">
                         <span className="min-w-0 flex-1 py-2.5 break-words">{aviso.texto}</span>
-                        <button
-                            type="button"
-                            onClick={aviso.deshacer ? alDeshacer : cerrar}
-                            className="min-h-11 shrink-0 rounded-md px-2.5 font-semibold hover:bg-white/10"
-                        >
-                            {aviso.deshacer ? 'Deshacer' : 'Cerrar'}
-                        </button>
+                        {aviso.deshacer && (
+                            <button type="button" onClick={alDeshacer} className="pointer-events-auto min-h-11 shrink-0 rounded-md px-2.5 font-semibold hover:bg-white/10">
+                                Deshacer
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

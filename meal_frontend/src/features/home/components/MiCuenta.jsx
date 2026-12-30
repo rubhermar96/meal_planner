@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/hooks/useAuth';
 import { Campo, ErrorFormulario } from '../../auth/components/MarcoAcceso';
 import { Seccion } from './Seccion';
 
-const EDITABLES = ['first_name', 'last_name', 'email'];
+const EDITABLES = ['first_name', 'email'];
 
 const CambiarContrasenya = () => {
     const toast = useToast();
@@ -89,10 +89,7 @@ export const MiCuenta = ({ onBorrar }) => {
             <p className="mb-3 text-apagado">{user.username}</p>
             {datos && (
                 <form onSubmit={guardar} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3">
-                        <Campo etiqueta="Nombre" {...campo('first_name')} maxLength={150} autoComplete="given-name" />
-                        <Campo etiqueta="Apellidos" {...campo('last_name')} maxLength={150} autoComplete="family-name" />
-                    </div>
+                    <Campo etiqueta="Tu nombre" {...campo('first_name')} maxLength={150} autoComplete="given-name" ayuda="El que ven los demás de la casa." />
                     <Campo etiqueta="Correo" type="email" {...campo('email')} required autoComplete="email" />
                     {hayCambios && <button type="submit" className="boton-primario w-full">Guardar cambios</button>}
                 </form>

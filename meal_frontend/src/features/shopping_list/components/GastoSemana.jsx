@@ -4,6 +4,7 @@ import { addDays, parseISO } from 'date-fns';
 import api from '../../../api/axios';
 import { AnyadirTexto } from '../../../components/AnyadirTexto';
 import { Hoja } from '../../../components/Hoja';
+import { useEsEscritorio } from '../../../hooks/useEsEscritorio';
 import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { diaCorto, rango } from '../../../utils/fechas';
@@ -77,6 +78,7 @@ const Presupuesto = ({ total }) => {
 export const GastoSemana = ({ semana, compra, onCerrar }) => {
     const { activeGroup: casa } = useAuth();
     const toast = useToast();
+    const esEscritorio = useEsEscritorio();
     const [datos, setDatos] = useState(null);
     const [sinConexion, setSinConexion] = useState(false);
     const [corrigiendo, setCorrigiendo] = useState(false);
@@ -116,6 +118,8 @@ export const GastoSemana = ({ semana, compra, onCerrar }) => {
 
     const quitar = async (g) => {
         if (await hacer(() => api.delete(`gastos/${g.id}/`), 'No se ha podido quitar')) {
+            // En el móvil, con la hoja abierta no se puede pulsar el "Deshacer".
+            if (!esEscritorio) onCerrar();
             toast.hecho(`${g.concepto} quitado`, () => apuntar({
                 amount: g.amount.toFixed(2), concepto: g.concepto, sustituye: g.sustituye,
             }));

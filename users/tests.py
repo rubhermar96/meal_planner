@@ -22,7 +22,7 @@ from rest_framework.test import APITestCase
 
 from planner.models import DailyPlan
 from recipes.models import Meal
-from .models import PlanningGroup, GroupInvitation
+from .models import NOMBRE_INICIAL, PlanningGroup, GroupInvitation
 
 
 def resultados(respuesta):
@@ -188,6 +188,27 @@ class InvitacionesTests(APITestCase):
         respuesta = self.client.post(f'/api/invitations/{invitacion.id}/accept/')
         self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(self.grupo.members.filter(pk=self.extranyo.pk).exists())
+
+    def test_al_unirse_desaparece_la_casa_inicial_si_estaba_vacia(self):
+        def unirse(casa):
+            GroupInvitation.objects.create(group=self.grupo, invited_user=self.extranyo, invited_by=self.anfitrion).aceptar()
+            queda = PlanningGroup.objects.filter(pk=casa.pk).exists()
+            self.grupo.members.remove(self.extranyo)
+            return queda
+
+        def casa(nombre=NOMBRE_INICIAL):
+            nueva = PlanningGroup.objects.create(name=nombre)
+            nueva.members.add(self.extranyo)
+            return nueva
+
+        self.assertFalse(unirse(casa()))
+        self.assertTrue(unirse(casa('La playa')))
+        usada = casa()
+        DailyPlan.objects.create(group=usada, date='2026-01-01', custom_name='Pizza')
+        self.assertTrue(unirse(usada))
+        compartida = casa()
+        compartida.members.add(self.invitado)
+        self.assertTrue(unirse(compartida))
 
     def test_tras_rechazar_se_puede_volver_a_invitar(self):
         self._invitar()

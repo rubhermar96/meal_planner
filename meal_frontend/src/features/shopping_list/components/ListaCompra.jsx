@@ -8,7 +8,7 @@ import { detalleDeLinea, euros } from '../resumen';
 
 /** Lista de la compra: se usa en su pantalla y al lado de la semana. */
 export const ListaCompra = ({ compra, onAbrir, onGasto, marcarNuevos = false }) => {
-    const { estado, aLaVista, recogidos, nuevos, enCasa, enLista, total, gastado, porComprar, pasada, saldo, sinPrecio, preciosDel } = compra;
+    const { estado, aLaVista, recogidos, nuevos, enCasa, enLista, total, pasada, saldo, sinPrecio, preciosDel } = compra;
 
     if (estado === 'cargando') return <Aviso>Cargando…</Aviso>;
     if (estado === 'sin') {
@@ -68,7 +68,7 @@ export const ListaCompra = ({ compra, onAbrir, onGasto, marcarNuevos = false }) 
                                             <span className={item.is_purchased ? 'line-through' : ''}>{item.name}</span>
                                             {marcarNuevos && !item.is_purchased && nuevos.has(item.id) && <span className="text-sm font-normal text-acento"> · nuevo</span>}
                                         </span>
-                                        <span className="nota block truncate">
+                                        <span className="nota block break-words">
                                             {!item.is_purchased ? detalleDeLinea(item) : item.comprado_por ? `Lo ha cogido ${item.comprado_por}` : 'Comprado desde otro dispositivo'}
                                         </span>
                                     </span>
@@ -132,8 +132,7 @@ export const ListaCompra = ({ compra, onAbrir, onGasto, marcarNuevos = false }) 
                         <span className="tabular-nums">{euros(total)}</span>
                     </p>
                     <p className="nota mt-0.5">
-                        {gastado > 0 && porComprar > 0 && `${euros(gastado)} ya gastados y ${euros(porComprar)} por comprar. `}
-                        Envases enteros, con precios de Mercadona{preciosDel && ` del ${diaYMes(preciosDel)}`}.
+                        Con precios de Mercadona{preciosDel && ` del ${diaYMes(preciosDel)}`}.
                         {sinPrecio > 0 && ` De ${sinPrecio === 1 ? '1 producto' : `${sinPrecio} productos`} no se sabe el precio.`}
                     </p>
                 </div>

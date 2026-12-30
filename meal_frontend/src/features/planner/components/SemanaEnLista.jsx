@@ -1,4 +1,5 @@
-import { PlusIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
+import { ChevronDownIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { FRANJAS, franja } from '../../../utils/franjas';
 import { diaCorto, diaLargo, iso } from '../../../utils/fechas';
 import { nombreDelPlan } from '../hooks/useMenu';
@@ -9,12 +10,17 @@ import { Hecho } from './Hecho';
  * La semana en el móvil: los siete días seguidos.
  *
  * Cada día enseña solo lo que tiene. Los huecos vacíos ocupaban media pantalla y
- * no dejaban ver más que un día a la vez.
+ * no dejaban ver más que un día a la vez. Se empieza por hoy: lo que ya ha pasado
+ * está a un toque.
  */
 export const SemanaEnLista = ({ dias, planes, personasHabituales, onAbrir, onAnyadir }) => {
     const hoy = iso(new Date());
+    const [verPasados, setVerPasados] = useState(false);
+    const quedan = dias.filter(dia => iso(dia) >= hoy);
+    // Solo en la semana de hoy: una pasada se abre para verla entera.
+    const pasados = quedan.length > 0 && !verPasados ? dias.length - quedan.length : 0;
 
-    return dias.map(dia => {
+    const lista = (pasados ? quedan : dias).map(dia => {
         const fecha = iso(dia);
         const esHoy = fecha === hoy;
         const suyos = FRANJAS.flatMap(f => planes.filter(p => p.date === fecha && p.meal_slot === f.clave));
@@ -69,4 +75,16 @@ export const SemanaEnLista = ({ dias, planes, personasHabituales, onAbrir, onAny
             </section>
         );
     });
+
+    return (
+        <>
+            {pasados > 0 && (
+                <button type="button" onClick={() => setVerPasados(true)} className="flex min-h-11 w-full items-center gap-1.5 border-t text-left text-[15px] text-apagado">
+                    {pasados === 1 ? 'Ver ayer' : 'Ver los días anteriores'}
+                    <ChevronDownIcon className="size-4" />
+                </button>
+            )}
+            {lista}
+        </>
+    );
 };

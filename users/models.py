@@ -1,8 +1,12 @@
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 from django.utils import timezone
+
+# La que se crea al registrarse, para poder planificar desde el primer momento.
+NOMBRE_INICIAL = 'Mi cocina'
+
 
 class PlanningGroup(models.Model):
     """
@@ -31,6 +35,15 @@ class PlanningGroup(models.Model):
     # configurables por grupo conviene modelarlas de forma explícita.
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def sin_estrenar(self):
+        """La casa que se creó sola al registrarse y en la que no se ha hecho nada."""
+        return (
+            self.name == NOMBRE_INICIAL and self.members.count() == 1
+            and not self.plans.exists() and not self.pantry.exists() and not self.gastos.exists()
+            and not self.shoppinglist_set.filter(items__isnull=False).exists()
+        )
 
     def __str__(self):
         return self.name
@@ -76,7 +89,12 @@ class GroupInvitation(models.Model):
             ),
         ]
 
+    @transaction.atomic
     def aceptar(self):
+        # Quien se registra para unirse a una casa no quiere tener además otra vacía.
+        for casa in self.invited_user.planning_groups.exclude(pk=self.group_id):
+            if casa.sin_estrenar:
+                casa.delete()
         self.group.members.add(self.invited_user)
         self.status = self.ACEPTADA
         self.responded_at = timezone.now()

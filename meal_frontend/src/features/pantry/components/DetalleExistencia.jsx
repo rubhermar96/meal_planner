@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Hoja } from '../../../components/Hoja';
+import { Plegable } from '../../../components/Plegable';
 import { cantidadTexto } from '../../../utils/cantidades';
 import { haceCuanto } from '../../../utils/fechas';
 import { leerCantidad } from '../textos';
@@ -47,40 +48,43 @@ export const DetalleExistencia = ({ item, almacen, onCerrar }) => {
             )}
 
             <form onSubmit={guardar} className="mt-5 space-y-4">
-                <label className={etiqueta}>
-                    Nombre
-                    <input value={nombre} onChange={e => setNombre(e.target.value)} required maxLength={100} autoComplete="off" className="campo mt-1.5" />
-                </label>
-
                 {!basico && (
-                    <div className="grid grid-cols-2 gap-3">
-                        <label className={etiqueta}>
-                            Cuánto queda
-                            <input
-                                value={cantidad}
-                                onChange={e => { setCantidad(e.target.value); setError(''); }}
-                                placeholder="500 g"
-                                autoComplete="off"
-                                aria-invalid={Boolean(error)}
-                                aria-describedby={error ? 'error-cantidad' : undefined}
-                                className="campo mt-1.5"
-                            />
-                        </label>
-                        <label className={etiqueta}>
-                            Gastar antes del
-                            <input type="date" value={fecha} onChange={e => setFecha(e.target.value)} className="campo mt-1.5" />
-                        </label>
-                    </div>
+                    <label className={etiqueta}>
+                        Cuánto queda
+                        <input
+                            value={cantidad}
+                            onChange={e => { setCantidad(e.target.value); setError(''); }}
+                            placeholder="500 g"
+                            autoComplete="off"
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={error ? 'error-cantidad' : undefined}
+                            className="campo mt-1.5"
+                        />
+                    </label>
                 )}
                 {error && <p id="error-cantidad" role="alert" className="text-[15px] text-error">{error}</p>}
 
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px]">
-                    <input type="checkbox" checked={basico} onChange={e => setBasico(e.target.checked)} className="size-[18px] accent-primario" />
-                    <span>
-                        Es un básico
-                        <span className="nota block">Como la sal: solo se apunta si hay o no.</span>
-                    </span>
-                </label>
+                <Plegable titulo="Más opciones">
+                    <div className="space-y-4">
+                        <label className={etiqueta}>
+                            Nombre
+                            <input value={nombre} onChange={e => setNombre(e.target.value)} required maxLength={100} autoComplete="off" className="campo mt-1.5" />
+                        </label>
+                        {!basico && (
+                            <label className={etiqueta}>
+                                Gastar antes del
+                                <input type="date" value={fecha} onChange={e => setFecha(e.target.value)} className="campo mt-1.5" />
+                            </label>
+                        )}
+                        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px]">
+                            <input type="checkbox" checked={basico} onChange={e => setBasico(e.target.checked)} className="size-[18px] accent-primario" />
+                            <span>
+                                Es un básico
+                                <span className="nota block">Como la sal: solo se apunta si hay o no.</span>
+                            </span>
+                        </label>
+                    </div>
+                </Plegable>
 
                 <button type="submit" disabled={!nombre.trim()} className="boton-primario w-full">Guardar</button>
             </form>

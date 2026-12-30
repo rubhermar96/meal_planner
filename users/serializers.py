@@ -10,7 +10,7 @@ from rest_framework.validators import UniqueValidator
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.utils import get_md5_hash_password
-from .models import PlanningGroup, GroupInvitation
+from .models import NOMBRE_INICIAL, PlanningGroup, GroupInvitation
 
 def correo_sin_usar():
     """Ana@correo.com y ana@correo.com son el mismo buzón."""
@@ -55,7 +55,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             # Grupo personal desde el minuto uno: sin él, quien acababa de
             # registrarse aterrizaba en un planificador que no funcionaba hasta
             # descubrir que primero tenía que crearse un grupo a mano.
-            grupo = PlanningGroup.objects.create(name='Mi cocina')
+            grupo = PlanningGroup.objects.create(name=NOMBRE_INICIAL)
             grupo.members.add(user)
 
         return user

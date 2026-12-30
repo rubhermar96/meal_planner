@@ -31,7 +31,7 @@ export const DetalleLinea = ({ item, compra, onCerrar }) => {
             <ElegirProducto
                 url={esProvisional(item.id) ? null : `shopping-list-items/${item.id}/productos/`}
                 actual={item.producto && { ...item.producto, paquetes: item.paquetes, coste: item.coste }}
-                onElegir={(p) => compra.elegirProducto(item, p, recordar)}
+                onElegir={async (p) => { await compra.elegirProducto(item, p, recordar); onCerrar(); }}
                 pie={
                     <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 border-t pt-2 text-[15px]">
                         <input type="checkbox" checked={recordar} onChange={e => setRecordar(e.target.checked)} className="size-[18px] accent-primario" />

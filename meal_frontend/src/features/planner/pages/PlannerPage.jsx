@@ -1,17 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { addDays, addWeeks, parseISO } from 'date-fns';
 import { Link } from 'react-router-dom';
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
-import { pedirTodo } from '../../../api/axios';
+import api, { pedirTodo } from '../../../api/axios';
 import { Aviso } from '../../../components/Aviso';
 import { Hoja } from '../../../components/Hoja';
 import { NavegarSemana } from '../../../components/NavegarSemana';
 import { Pagina } from '../../../components/Pagina';
+import { SinCasa } from '../../../components/SinCasa';
 import { useEsEscritorio } from '../../../hooks/useEsEscritorio';
 import { useSemana } from '../../../hooks/useSemana';
 import { diaLargo, iso } from '../../../utils/fechas';
 import { PRINCIPALES } from '../../../utils/franjas';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { Invitaciones } from '../../home/components/Invitaciones';
 import { costeDelPlato } from '../../recipes/coste';
 import { useCostes } from '../../recipes/useCostes';
 import { useRecetario } from '../../recipes/useRecetario';
@@ -29,7 +31,7 @@ import { posiblesSobras } from '../sobras';
 const ORDEN_DE_HUECOS = ['LUNCH', 'DINNER', 'BREAKFAST', 'SNACK'];
 
 export const PlannerPage = () => {
-    const { activeGroup } = useAuth();
+    const { activeGroup, invitaciones } = useAuth();
     const { dias, inicio, fin, rango, esPasada } = useSemana();
     const esEscritorio = useEsEscritorio();
     const grupoId = activeGroup?.id;
@@ -142,12 +144,28 @@ export const PlannerPage = () => {
     const hoy = iso(new Date());
     const quedanHuecos = !esPasada && dias.some(dia => iso(dia) >= hoy
         && PRINCIPALES.some(f => enElHueco(iso(dia), f).length === 0));
-    const vacia = planes.length === 0;
+    const vacia = estado === 'listo' && planes.length === 0;
     const semanaAnterior = iso(addWeeks(dias[0], -1));
 
-    const botonCompletar = estado === 'listo' && quedanHuecos && (
+    // Con qué se puede llenar la semana: no se ofrece un botón que no vaya a hacer nada.
+    const [punto, setPunto] = useState({ grupoId: null });
+    useEffect(() => {
+        if (!grupoId) return;
+        let vigente = true;
+        Promise.all([
+            api.get('meals/'),
+            api.get('plans/', { params: { group: grupoId, start_date: semanaAnterior, end_date: iso(addDays(dias[0], -1)) } }),
+        ]).then(([recetas, anterior]) => {
+            if (vigente) setPunto({ grupoId, recetas: recetas.data.count, anterior: anterior.data.count });
+        }).catch(() => { /* Sin saberlo no se ofrece nada: se puede añadir a mano. */ });
+        return () => { vigente = false; };
+    }, [grupoId, semanaAnterior, dias]);
+    const { recetas: cuantasRecetas, anterior: haySemanaAnterior } = punto.grupoId === grupoId ? punto : {};
+    const sinEstrenar = vacia && cuantasRecetas === 0 && invitaciones.length === 0;
+
+    const botonCompletar = estado === 'listo' && quedanHuecos && cuantasRecetas > 0 && (
         <div className="flex flex-col gap-2 pt-3.5 lg:ml-auto lg:flex-row lg:pt-0">
-            {vacia && (
+            {vacia && haySemanaAnterior > 0 && (
                 <button type="button" onClick={() => menu.copiarSemana(semanaAnterior)} className="boton lg:min-h-11 lg:text-[15px]">
                     Copiar la semana anterior
                 </button>
@@ -181,8 +199,16 @@ export const PlannerPage = () => {
                 </>
             )}
         >
+            <Invitaciones />
+            {sinEstrenar && (
+                <div className="mb-4 rounded-lg border border-campo px-4 py-4">
+                    <p className="font-semibold">Empieza por tus recetas</p>
+                    <p className="nota mt-1 mb-3.5">Con cinco o seis de las que más hacéis ya se puede llenar la semana, y la lista de la compra sale sola.</p>
+                    <Link to="/recipes/new" className="boton-primario w-full lg:w-auto">Escribir la primera</Link>
+                </div>
+            )}
             {!grupoId ? (
-                <Aviso>Para planificar hace falta una casa. Créala en el apartado Casa.</Aviso>
+                <SinCasa />
             ) : estado === 'error' ? (
                 <Aviso accion={<button type="button" onClick={menu.cargar} className="boton">Reintentar</button>}>
                     No se ha podido cargar el menú. Si no tienes cobertura, la <Link to="/shopping-list" className="enlace text-tinta">lista de la compra</Link> sí funciona.

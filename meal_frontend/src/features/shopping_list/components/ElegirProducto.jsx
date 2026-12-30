@@ -11,6 +11,9 @@ const precioPorUnidad = (p) => p.precio_referencia && p.unidad_referencia
     ? `${euros(Number(p.precio_referencia))}/${UNIDAD[p.unidad_referencia] ?? p.unidad_referencia}`
     : null;
 
+// Los que caben sin tener que bajar a buscar lo demás.
+const A_LA_VISTA = 5;
+
 /**
  * Los productos del supermercado que sirven para algo, con un buscador para los
  * demás. `url` es de dónde salen; vacía si el servidor aún no conoce la línea,
@@ -22,6 +25,7 @@ export const ElegirProducto = ({ url, actual, onElegir, pie }) => {
     const [productos, setProductos] = useState(null);
     const [catalogoVacio, setCatalogoVacio] = useState(false);
     const [fallo, setFallo] = useState(false);
+    const [verTodos, setVerTodos] = useState(false);
     const sinConexion = fallo || !url;
 
     const q = texto.trim();
@@ -46,9 +50,11 @@ export const ElegirProducto = ({ url, actual, onElegir, pie }) => {
         return () => { vigente = false; clearTimeout(temporizador); };
     }, [q, url, toast]);
 
-    // El elegido siempre a la vista, aunque no esté entre los propuestos.
-    const opciones = !productos ? []
-        : actual && !q && !productos.some(p => p.id === actual.id) ? [actual, ...productos] : productos;
+    // El elegido siempre a la vista, aunque no esté entre los primeros.
+    const todos = !productos ? []
+        : actual && !q && !productos.slice(0, A_LA_VISTA).some(p => p.id === actual.id)
+            ? [actual, ...productos.filter(p => p.id !== actual.id)] : productos;
+    const opciones = verTodos ? todos : todos.slice(0, A_LA_VISTA);
 
     return (
         <>
@@ -85,6 +91,11 @@ export const ElegirProducto = ({ url, actual, onElegir, pie }) => {
                     );
                 })}
             </ul>
+            {todos.length > opciones.length && (
+                <button type="button" onClick={() => setVerTodos(true)} className="min-h-11 text-[15px] font-medium">
+                    Ver {todos.length - opciones.length} más
+                </button>
+            )}
 
             {sinConexion && <p className="nota pt-4">Para ver otros productos hace falta conexión.</p>}
 

@@ -5,12 +5,13 @@ import { Segmentos } from '../../../components/Segmentos';
 import { useSemana } from '../../../hooks/useSemana';
 import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
+import { iso } from '../../../utils/fechas';
 import { FRANJAS } from '../../../utils/franjas';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { ElegirDia } from '../../planner/components/ElegirDia';
 import { momento } from '../../planner/hooks/useMenu';
 
-/** Poner una receta en un día libre de la semana. Los ocupados salen tachados. */
+/** Poner una receta en un día libre de la semana. Los ocupados y los pasados salen tachados. */
 export const PlanificarReceta = ({ receta, personas, franja, onFranja, onAnyadida }) => {
     const { activeGroup } = useAuth();
     const { dias, inicio, fin, rango } = useSemana();
@@ -51,12 +52,16 @@ export const PlanificarReceta = ({ receta, personas, franja, onFranja, onAnyadid
         }
     };
 
-    const ocupados = new Set(planes.filter(p => p.meal_slot === franja).map(p => p.date));
+    const hoy = iso(new Date());
+    const ocupados = new Set([
+        ...planes.filter(p => p.meal_slot === franja).map(p => p.date),
+        ...dias.map(iso).filter(fecha => fecha < hoy),
+    ]);
 
     return (
         <>
             <div className="mb-1 flex min-h-11 items-center">
-                <p className="flex-1">Añadir a la semana <span className="nota block">{rango}</span></p>
+                <p className="flex-1">{rango}</p>
                 <div className="-mr-2.5 flex items-center"><NavegarSemana /></div>
             </div>
             <Segmentos etiqueta="Comida del día" opciones={FRANJAS} valor={franja} onCambiar={onFranja} />

@@ -2,10 +2,10 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import api from '../../../api/axios';
-import { Aviso } from '../../../components/Aviso';
 import { Casilla } from '../../../components/Casilla';
 import { Hoja } from '../../../components/Hoja';
 import { Pagina } from '../../../components/Pagina';
+import { SinCasa } from '../../../components/SinCasa';
 import { useToast } from '../../../hooks/useToast';
 import { useVolver } from '../../../hooks/useVolver';
 import { cantidadTexto } from '../../../utils/cantidades';
@@ -106,7 +106,7 @@ export const TicketPage = () => {
     );
 
     if (!activeGroup) {
-        return <Pagina titulo="Leer un ticket" antes={atras} casa={false}><Aviso>Primero hace falta una casa. Créala en el apartado Casa.</Aviso></Pagina>;
+        return <Pagina titulo="Leer un ticket" antes={atras} casa={false}><SinCasa /></Pagina>;
     }
 
     if (!ticket) {

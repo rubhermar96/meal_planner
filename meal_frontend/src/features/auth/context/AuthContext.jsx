@@ -92,11 +92,14 @@ export const AuthProvider = ({ children }) => {
             if (localStorage.getItem('access_token')) olvidarSesion();
             return;
         }
-        // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        recargarGrupos().catch(() => {
+        const recargar = () => {
             // Sin red se sigue con el grupo guardado; cada pantalla avisa de lo suyo.
-        });
+            if (document.visibilityState === 'visible') recargarGrupos().catch(() => {});
+        };
+        recargar();
+        // Al volver a mirarla, por si han llegado invitaciones.
+        document.addEventListener('visibilitychange', recargar);
+        return () => document.removeEventListener('visibilitychange', recargar);
     }, [username, recargarGrupos]);
 
     const login = useCallback(async (nombre, password) => {

@@ -145,17 +145,10 @@ export const RecipeFormPage = () => {
                         </label>
                         <div id="ingredientes-leidos" className="mt-2">
                             {leidos.length === 0 ? <p className="nota">Uno por línea. También puedes pegar una lista.</p> : (
-                                <>
-                                    <p className="nota pt-1">{leidos.length === 1 ? '1 ingrediente' : `${leidos.length} ingredientes`}</p>
-                                    <ul className="divide-y">
-                                        {leidos.map((i, n) => (
-                                            <li key={n} className="flex justify-between gap-3 py-2">
-                                                <span className="min-w-0 break-words">{i.name}</span>
-                                                <span className="whitespace-nowrap text-apagado tabular-nums">{cantidadTexto(i.quantity, i.unit)}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </>
+                                <p className="nota">
+                                    He entendido {leidos.length === 1 ? '1 ingrediente' : `${leidos.length} ingredientes`}:{' '}
+                                    <span className="text-tinta">{leidos.map(i => `${i.name} (${cantidadTexto(i.quantity, i.unit)})`).join(', ')}</span>
+                                </p>
                             )}
                         </div>
                     </div>

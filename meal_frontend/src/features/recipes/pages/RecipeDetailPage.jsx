@@ -8,6 +8,7 @@ import { BotonPDF } from '../../../components/BotonPDF';
 import { Contador } from '../../../components/Contador';
 import { Hoja } from '../../../components/Hoja';
 import { Pagina } from '../../../components/Pagina';
+import { useEsEscritorio } from '../../../hooks/useEsEscritorio';
 import { useToast } from '../../../hooks/useToast';
 import { useVolver } from '../../../hooks/useVolver';
 import { mensajeDeError } from '../../../utils/errores';
@@ -34,7 +35,9 @@ export const RecipeDetailPage = () => {
     // Desde el menú se llega con las personas de ese día (?personas=4).
     const [personas, setPersonas] = useState(() => Math.max(0, Number.parseInt(parametros.get('personas'), 10) || 0));
     const [franja, setFranja] = useState('LUNCH');
-    const [confirmando, setConfirmando] = useState(false);
+    const esEscritorio = useEsEscritorio();
+    // 'planificar', 'borrar' o nada
+    const [abierto, setAbierto] = useState(null);
     const [desglose, setDesglose] = useState(null);
     // Ingrediente al que se le está cambiando el producto
     const [eligiendo, setEligiendo] = useState(null);
@@ -109,7 +112,7 @@ export const RecipeDetailPage = () => {
             toast.exito(`${receta.name} borrada`);
             navigate('/recipes', { replace: true });
         } catch (error) {
-            setConfirmando(false);
+            setAbierto(null);
             toast.error(mensajeDeError(error, 'No se ha podido borrar la receta'));
         }
     };
@@ -118,13 +121,14 @@ export const RecipeDetailPage = () => {
         try {
             await api.post(`precios/ingredientes/${eligiendo}/elegir/`, { group: grupoId, producto: producto.id });
             await cargarCoste();
+            setEligiendo(null);
         } catch (error) {
             toast.error(mensajeDeError(error, 'No se ha podido guardar el producto'));
         }
     };
 
     const linea = desglose?.lineas.find(l => l.id === eligiendo);
-    const cerrar = () => { setConfirmando(false); setEligiendo(null); };
+    const cerrar = () => { setAbierto(null); setEligiendo(null); };
     const pasos = pasosDe(receta.instructions);
 
     return (
@@ -154,7 +158,12 @@ export const RecipeDetailPage = () => {
                         onElegir={elegirProducto}
                     />
                 </Hoja>
-            ) : confirmando && (
+            ) : abierto === 'planificar' ? (
+                <Hoja titulo="Añadir a la semana" sub={receta.name} onCerrar={cerrar}>
+                    {/* En el móvil la hoja taparía el aviso con el "Deshacer". */}
+                    <PlanificarReceta receta={receta} personas={personas} franja={franja} onFranja={setFranja} onAnyadida={() => { if (!esEscritorio) cerrar(); }} />
+                </Hoja>
+            ) : abierto === 'borrar' && (
                 <Hoja titulo={`¿Borrar ${receta.name}?`} sub="No se puede deshacer." onCerrar={cerrar}>
                     <p>Los días que ya la tienen en el menú conservarán el nombre del plato, pero sin los ingredientes.</p>
                     <div className="mt-5 flex gap-2 *:flex-1">
@@ -163,11 +172,17 @@ export const RecipeDetailPage = () => {
                     </div>
                 </Hoja>
             )}
-            claveHoja={eligiendo ?? 'borrar'}
+            claveHoja={eligiendo ?? abierto}
             onCerrarHoja={cerrar}
         >
             {receta.image && (
                 <img src={receta.image} alt="" className="mb-5 aspect-video w-full rounded-lg object-cover lg:aspect-[21/9]" />
+            )}
+
+            {activeGroup && (
+                <button type="button" onClick={() => setAbierto('planificar')} className="boton mb-5 w-full lg:w-auto">
+                    Añadir a la semana
+                </button>
             )}
 
             <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-12">
@@ -202,17 +217,13 @@ export const RecipeDetailPage = () => {
                 </section>
             </div>
 
-            <section className="mt-8 border-t pt-4 lg:max-w-[420px]">
-                <PlanificarReceta receta={receta} personas={personas} franja={franja} onFranja={setFranja} />
-            </section>
-
             <div className="mt-8 flex flex-wrap gap-2 border-t pt-5">
                 <BotonPDF key={personas} componente={DescargaRecetaPDF} receta={receta} personas={personas} pasos={pasos} />
                 {!esMia && !receta.is_saved_by_user && (
                     <button type="button" onClick={guardarCopia} className="boton">Guardar una copia mía</button>
                 )}
                 {esMia && (
-                    <button type="button" onClick={() => setConfirmando(true)} className="boton text-error">Borrar receta</button>
+                    <button type="button" onClick={() => setAbierto('borrar')} className="boton text-error">Borrar receta</button>
                 )}
             </div>
         </Pagina>

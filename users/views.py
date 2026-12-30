@@ -138,7 +138,7 @@ class PlanningGroupViewSet(viewsets.ModelViewSet):
         ).first()
 
         if user_to_invite is None:
-            return Response({"error": "Usuario no encontrado"}, status=404)
+            return Response({"error": "No hay ninguna cuenta con ese usuario o correo. Pídele que se registre y vuelve a invitar."}, status=404)
 
         if group.members.filter(pk=user_to_invite.pk).exists():
             return Response({"error": "Esa persona ya está en el grupo"}, status=400)

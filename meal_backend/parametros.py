@@ -50,5 +50,5 @@ def grupo_de(request, datos):
     """El grupo indicado, si quien pregunta es miembro; si no, un 400."""
     grupo = PlanningGroup.objects.filter(pk=entero(datos, 'group'), members=request.user).first()
     if grupo is None:
-        raise ValidationError({"group": ["Selecciona un grupo al que pertenezcas."]})
+        raise ValidationError({"group": ["Ya no estás en esa casa."]})
     return grupo

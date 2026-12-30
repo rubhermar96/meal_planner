@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../../../api/axios';
 import { Hoja } from '../../../components/Hoja';
 import { Pagina } from '../../../components/Pagina';
@@ -25,6 +25,8 @@ export const HomePage = () => {
     const { activeGroup: casa, recargarGrupos } = useAuth();
     const { tema, cambiar } = useTema();
     const toast = useToast();
+    // Puede haber entrado alguien, o haber llegado una invitación.
+    useEffect(() => { recargarGrupos().catch(() => {}); }, [recargarGrupos]);
     // Persona a la que se va a quitar, 'salir', 'cuenta' o nada
     const [confirmar, setConfirmar] = useState(null);
     const cerrar = () => setConfirmar(null);
