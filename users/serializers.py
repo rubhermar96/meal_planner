@@ -8,16 +8,29 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 from .models import PlanningGroup, GroupInvitation
 
-class RegisterSerializer(serializers.ModelSerializer):
-    email = serializers.EmailField(
-        required=True,
-        validators=[UniqueValidator(queryset=User.objects.all())]
+def correo_sin_usar():
+    """Ana@correo.com y ana@correo.com son el mismo buzón."""
+    return UniqueValidator(
+        queryset=User.objects.all(), lookup='iexact', message="Ya hay una cuenta con ese correo.",
     )
+
+
+class RegisterSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(required=True, max_length=254, validators=[correo_sin_usar()])
     password = serializers.CharField(write_only=True)
 
     class Meta:
         model = User
         fields = ('username', 'password', 'email', 'first_name', 'last_name')
+
+    def validate_username(self, value):
+        # Se invita por usuario o por correo: llamarse como el correo de otra
+        # persona serviría para recibir las invitaciones que son para ella.
+        if '@' in value:
+            raise serializers.ValidationError("El usuario no puede llevar @.")
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("Ya existe un usuario con este nombre.")
+        return value
 
     def validate_password(self, value):
         # Las reglas de AUTH_PASSWORD_VALIDATORS estaban configuradas pero no se
@@ -44,6 +57,11 @@ class RegisterSerializer(serializers.ModelSerializer):
         return user
 
 class UserSerializer(serializers.ModelSerializer):
+    # El modelo de Django admite correos repetidos o vacíos. Con el de otra
+    # persona se recibían sus invitaciones, y sin él no hay forma de recuperar la
+    # contraseña.
+    email = serializers.EmailField(max_length=254, validators=[correo_sin_usar()])
+
     class Meta:
         model = User
         fields = ('id', 'username', 'email', 'first_name', 'last_name')

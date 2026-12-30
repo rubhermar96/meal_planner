@@ -63,6 +63,9 @@ class UserViewSet(viewsets.GenericViewSet):
 class PlanningGroupViewSet(viewsets.ModelViewSet):
     serializer_class = PlanningGroupSerializer
     permission_classes = [permissions.IsAuthenticated]
+    # Sin DELETE: cualquier miembro podía borrar la casa entera, con el menú y las
+    # listas de los demás. Se sale con leave, que la borra solo si queda vacía.
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
     def get_queryset(self):
         # Solo mostrar los grupos a los que pertenece el usuario

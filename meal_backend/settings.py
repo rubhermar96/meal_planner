@@ -37,10 +37,18 @@ if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured(
             "Falta la variable de entorno SECRET_KEY. Genera una con:\n"
-            "  python -c \"from django.core.management.utils import get_random_secret_key;"
-            " print(get_random_secret_key())\""
+            "  python -c \"import secrets; print(secrets.token_urlsafe(64))\""
         )
     SECRET_KEY = 'django-insecure-clave-solo-para-desarrollo-local'
+
+# Una clave de ejemplo es tan mala como ninguna: la que genera Django al crear el
+# proyecto acabó publicada en el primer commit, y con ella se puede firmar una
+# sesión de cualquier usuario.
+if not DEBUG and (SECRET_KEY.startswith('django-insecure') or len(SECRET_KEY) < 50):
+    raise ImproperlyConfigured(
+        "SECRET_KEY es una clave de ejemplo o demasiado corta. Genera una nueva con:\n"
+        "  python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+    )
 
 ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 

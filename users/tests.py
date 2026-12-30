@@ -6,10 +6,16 @@ cualquier usuario autenticado podía listar los emails de todos, cambiar los
 datos de otra cuenta o borrarla.
 """
 
+import os
+import secrets
+import subprocess
+import sys
+
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -255,6 +261,80 @@ class RegistroTests(APITestCase):
             'username': 'flojo', 'email': 'flojo@correo.com', 'password': '1234',
         }, format='json')
         self.assertEqual(PlanningGroup.objects.count(), grupos_antes)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class IdentidadTests(APITestCase):
+    """Nadie puede hacerse pasar por otra persona al registrarse o al cambiar su cuenta."""
+
+    def setUp(self):
+        self.ana = User.objects.create_user('ana', 'ana@correo.com', 'ClaveSegura123')
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+
+    def _registrar(self, username, email):
+        return self.client.post('/api/register/', {
+            'username': username, 'email': email, 'password': 'ClaveSegura123'}, format='json')
+
+    def test_no_se_registra_un_correo_o_usuario_que_ya_existe_aunque_cambien_las_mayusculas(self):
+        for username, email, campo in [('otra', 'ANA@correo.com', 'email'), ('Ana', 'otra@correo.com', 'username')]:
+            with self.subTest(campo=campo):
+                respuesta = self._registrar(username, email)
+                self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(campo, respuesta.json())
+
+    def test_el_usuario_no_puede_ser_el_correo_de_otra_persona(self):
+        # Se invita por usuario o por correo: recibiría lo que es para ella.
+        self.assertIn('username', self._registrar('luis@correo.com', 'x@correo.com').json())
+
+    def _cambiar_correo(self, email):
+        self.client.force_authenticate(self.yo)
+        return self.client.patch('/api/users/me/', {'email': email}, format='json')
+
+    def test_no_se_puede_poner_el_correo_de_otra_persona_ni_quedarse_sin_el(self):
+        for email in ('ana@correo.com', 'Ana@Correo.com', '', 'no-es-un-correo'):
+            with self.subTest(email=email):
+                self.assertEqual(self._cambiar_correo(email).status_code, status.HTTP_400_BAD_REQUEST)
+        self.yo.refresh_from_db()
+        self.assertEqual(self.yo.email, 'yo@correo.com')
+
+    def test_el_propio_se_puede_volver_a_guardar(self):
+        self.assertEqual(self._cambiar_correo('Yo@correo.com').status_code, status.HTTP_200_OK)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class BorrarGrupoTests(APITestCase):
+    def test_un_miembro_no_puede_borrar_la_casa_de_todos(self):
+        yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        otra = User.objects.create_user('otra', 'otra@correo.com', 'ClaveSegura123')
+        grupo = PlanningGroup.objects.create(name='Casa')
+        grupo.members.add(yo, otra)
+        self.client.force_authenticate(yo)
+        self.assertEqual(self.client.delete(f'/api/groups/{grupo.id}/').status_code,
+                         status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertTrue(PlanningGroup.objects.filter(pk=grupo.pk).exists())
+        # Cambiarle el nombre sí se puede
+        self.assertEqual(self.client.patch(f'/api/groups/{grupo.id}/', {'name': 'Piso'}, format='json').status_code,
+                         status.HTTP_200_OK)
+
+
+class ClaveDelServidorTests(SimpleTestCase):
+    """En un servidor, la aplicación no arranca con una clave que alguien pueda conocer."""
+
+    def _arrancar(self, clave, debug='False'):
+        entorno = {**os.environ, 'SECRET_KEY': clave, 'DEBUG': debug}
+        return subprocess.run(
+            [sys.executable, '-c', 'import meal_backend.settings'],
+            cwd=settings.BASE_DIR, env=entorno, capture_output=True, text=True,
+        )
+
+    def test_rechaza_las_de_ejemplo_y_las_cortas(self):
+        for clave in ('django-insecure-' + 'x' * 60, 'corta'):
+            with self.subTest(clave=clave[:16]):
+                self.assertIn('ImproperlyConfigured', self._arrancar(clave).stderr)
+
+    def test_acepta_una_generada_y_en_desarrollo_cualquiera(self):
+        self.assertEqual(self._arrancar(secrets.token_urlsafe(64)).returncode, 0)
+        self.assertEqual(self._arrancar('corta', debug='True').returncode, 0)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)

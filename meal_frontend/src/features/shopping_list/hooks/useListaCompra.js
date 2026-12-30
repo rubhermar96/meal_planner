@@ -42,14 +42,14 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
     // Al cambiar de semana se vacía; al cambiar solo el menú se deja lo que hay
     // en pantalla hasta que llega lo nuevo, para que no parpadee.
     useEffect(() => {
-         
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setLista(null);
         setEstado('cargando');
     }, [grupoId, inicio]);
 
     useEffect(() => {
         // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
-         
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         cargar();
     }, [cargar, version]);
 
