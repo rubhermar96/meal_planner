@@ -1,3 +1,4 @@
+from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 from django.db import models
 from users.models import PlanningGroup
@@ -100,6 +101,10 @@ class ShoppingListItem(models.Model):
     # misma línea, porque en la tienda se compra una sola vez.
     extra_quantity = models.CharField(max_length=100, blank=True)
     is_purchased = models.BooleanField(default=False)
+    # Quién lo ha cogido, para que no lo coja también la otra persona.
+    purchased_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name='+',
+    )
     # "Ya lo tengo en casa": no hace falta comprarlo esta semana.
     at_home = models.BooleanField(default=False)
     # Lo que esta línea metió en el almacén al tacharla. Si se destacha hay que

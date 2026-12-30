@@ -1534,6 +1534,155 @@ class SobrasTests(CasaConGarbanzos):
         self.assertEqual(consultas(), pocas)
 
 
+class ListaEnVivoTests(CasaConGarbanzos):
+    """Dos personas con la misma lista abierta."""
+
+    def setUp(self):
+        super().setUp()
+        self.otro.first_name = 'Marta'
+        self.otro.save()
+        self.mi_grupo.members.add(self.otro)
+        self.suyo = APIClient()
+        self.suyo.force_authenticate(user=self.otro)
+        self.plan = self._plan(2)
+
+    def _abrir(self, cliente=None):
+        return (cliente or self.client).post('/api/shopping-lists/generate/', {
+            'start_date': '2026-01-05', 'end_date': '2026-01-11', 'group': self.mi_grupo.id}, format='json').json()
+
+    def _novedades(self, lista):
+        """La lista nueva, o None si no ha cambiado nada."""
+        respuesta = self.client.get(f"/api/shopping-lists/{lista['id']}/novedades/?huella={lista['huella']}")
+        self.assertIn(respuesta.status_code, (200, 204), respuesta.content)
+        return respuesta.json() if respuesta.status_code == 200 else None
+
+    def _en_calma(self):
+        """La lista abierta y sin nada pendiente de contar."""
+        lista = self._abrir()
+        for _ in range(3):
+            nueva = self._novedades(lista)
+            if nueva is None:
+                return lista
+            lista = nueva
+        self.fail('La lista no deja de cambiar sola')
+
+    def test_si_no_cambia_nada_no_contesta_nada(self):
+        lista = self._en_calma()
+        self._abrir(self.suyo)                     # Que otra persona la abra no es un cambio
+        self.assertIsNone(self._novedades(lista))
+
+    def test_se_entera_de_cualquier_cambio_que_afecte_a_la_lista(self):
+        def tachar():
+            item = self._abrir(self.suyo)['items'][0]
+            self.suyo.patch(f"/api/shopping-list-items/{item['id']}/", {'is_purchased': True}, format='json')
+
+        def anyadir():
+            self.suyo.post('/api/shopping-list-items/', {
+                'shopping_list': self._abrir()['id'], 'name': 'Hielo', 'quantity': 1, 'unit': 'unidades'}, format='json')
+
+        def elegir():
+            item = self._abrir(self.suyo)['items'][0]
+            self.suyo.post(f"/api/shopping-list-items/{item['id']}/elegir/", {'producto': self.garbanzos.id}, format='json')
+
+        def receta():
+            self.client.patch(f'/api/meals/{self.mi_receta.id}/', {
+                'ingredients': [{'name': 'Lentejas', 'quantity': 100, 'unit': 'gramos'}]}, format='json')
+
+        cambios = {
+            'tachar': tachar, 'añadir': anyadir, 'elegir producto': elegir, 'editar la receta': receta,
+            'otro plato': lambda: self._plan(3),
+            'más personas': lambda: self.suyo.patch(f'/api/plans/{self.plan.id}/', {'target_servings': 9}, format='json'),
+            'sobras para la otra semana': lambda: self.suyo.post('/api/plans/', {
+                'group': self.mi_grupo.id, 'date': '2026-01-12', 'meal_slot': 'LUNCH', 'target_servings': 4,
+                'leftover_of': self.plan.id}, format='json'),
+            'el almacén': lambda: self._anyadir('Garbanzos', 100, 'g'),
+            'un gasto': lambda: self.suyo.post('/api/gastos/', {
+                'group': self.mi_grupo.id, 'week': '2026-01-05', 'amount': 5}, format='json'),
+        }
+        for nombre, cambiar in cambios.items():
+            with self.subTest(nombre):
+                lista = self._en_calma()
+                cambiar()
+                nueva = self._novedades(lista)
+                self.assertIsNotNone(nueva)
+                sin_huella = lambda l: {**l, 'huella': None}
+                self.assertEqual(sin_huella(nueva), sin_huella(self._abrir()))
+                self._en_calma()
+
+    def test_dice_quien_lo_ha_cogido_y_solo_si_no_he_sido_yo(self):
+        item = self._abrir()['items'][0]
+        ruta = f"/api/shopping-list-items/{item['id']}/"
+        self.assertIsNone(self.suyo.patch(ruta, {'is_purchased': True}, format='json').json()['comprado_por'])
+        self.assertEqual(self._abrir()['items'][0]['comprado_por'], 'Marta')
+        # Tacharlo yo después no me lo apunta a mí.
+        self.client.patch(ruta, {'is_purchased': True}, format='json')
+        self.assertEqual(self._abrir()['items'][0]['comprado_por'], 'Marta')
+        self.client.patch(ruta, {'is_purchased': False}, format='json')
+        self.assertIsNone(ShoppingListItem.objects.get(pk=item['id']).purchased_by)
+
+    def test_si_hay_que_volver_a_por_mas_ya_no_lo_tiene_nadie(self):
+        item = self._abrir()['items'][0]
+        self.suyo.patch(f"/api/shopping-list-items/{item['id']}/", {'is_purchased': True}, format='json')
+        self._plan(3, personas=40)
+        self.assertEqual([(i['is_purchased'], i['comprado_por']) for i in self._abrir()['items']], [(False, None)])
+        self.assertIsNone(ShoppingListItem.objects.get(pk=item['id']).purchased_by)
+
+    def test_tachar_a_la_vez_lo_compra_una_sola_vez(self):
+        # Las dos peticiones leyeron la línea antes de que ninguna la guardase.
+        item = self._abrir()['items'][0]
+        for valor, gastos_esperados, en_casa in ((True, 1, {'Garbanzos': (1000, 'gramos')}), (False, 0, {})):
+            viejas = [ShoppingListItem.objects.get(pk=item['id']) for _ in range(2)]
+            for vieja, cliente in zip(viejas, (self.client, self.suyo)):
+                with patch('planner.views.ShoppingListItemViewSet.get_object', return_value=vieja):
+                    respuesta = cliente.patch(f"/api/shopping-list-items/{item['id']}/", {'is_purchased': valor}, format='json')
+                self.assertEqual(respuesta.status_code, 200)
+            with self.subTest(valor=valor):
+                self.assertEqual((Gasto.objects.count(), self._en_casa()), (gastos_esperados, en_casa))
+
+    def test_tachar_algo_que_acaban_de_quitar_no_revienta(self):
+        item = ShoppingListItem.objects.get(pk=self._abrir()['items'][0]['id'])
+        ShoppingListItem.objects.all().delete()
+        with patch('planner.views.ShoppingListItemViewSet.get_object', return_value=item):
+            respuesta = self.client.patch(f'/api/shopping-list-items/{item.pk}/', {'is_purchased': True}, format='json')
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_marcar_un_plato_a_la_vez_lo_gasta_una_sola_vez(self):
+        self._anyadir('Garbanzos', 1, 'kg')
+        for hecho, quedan in ((True, 700), (False, 1000)):
+            for vieja in [DailyPlan.objects.get(pk=self.plan.pk) for _ in range(2)]:
+                with patch('planner.views.DailyPlanViewSet.get_object', return_value=vieja):
+                    self._cocinar(self.plan, hecho)
+            with self.subTest(hecho=hecho):
+                self.assertEqual(self._en_casa()['Garbanzos'][0], quedan)
+
+    def test_no_se_ven_las_novedades_de_otra_casa(self):
+        ajena = ShoppingList.objects.create(group=self.grupo_ajeno, start_date='2026-01-05', end_date='2026-01-11')
+        self.assertEqual(self.client.get(f'/api/shopping-lists/{ajena.id}/novedades/').status_code, 404)
+
+    def test_el_enlace_compartido_tambien_se_entera_pero_sin_nombres(self):
+        lista = self._abrir()
+        ruta = f"/api/shared-list/{self.client.post(f'/api/shopping-lists/{lista['id']}/share/').json()['share_token']}/"
+        fuera = APIClient()
+        publica = fuera.get(ruta).json()
+        self.assertEqual(fuera.get(f"{ruta}?huella={publica['huella']}").status_code, 204)
+        self.suyo.patch(f"/api/shopping-list-items/{lista['items'][0]['id']}/", {'is_purchased': True}, format='json')
+        nueva = fuera.get(f"{ruta}?huella={publica['huella']}")
+        self.assertEqual((nueva.status_code, nueva.json()['items'][0]['is_purchased']), (200, True))
+        self.assertNotContains(nueva, 'Marta')
+
+    def test_preguntar_cuesta_poco_y_siempre_lo_mismo(self):
+        def consultas(lista):
+            with CaptureQueriesContext(connection) as contexto:
+                self.assertIsNone(self._novedades(lista))
+            return len(contexto)
+
+        pocas = consultas(self._en_calma())
+        for dia in range(3, 7):
+            self._plan(dia, receta=self._receta(f'R{dia}', (f'Cosa {dia}', 1, 'unidades')))
+        self.assertEqual(consultas(self._en_calma()), pocas)
+        self.assertLessEqual(pocas, 7)
+
+
 class GastosTests(BaseDatosDePrueba):
     """Lo gastado en la compra de cada semana."""
     HOY = date(2026, 1, 5)        # Lunes

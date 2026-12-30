@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../../../api/axios';
 import { Casilla } from '../../../components/Casilla';
 import { agruparPorCategoria } from '../../../utils/categorias';
 import { rango } from '../../../utils/fechas';
+import { useCadaPoco } from '../../../hooks/useCadaPoco';
+import { comparar } from '../novedades';
 import { detalleDeLinea, euros } from '../resumen';
 
 const leerTachados = (clave) => {
@@ -26,7 +28,8 @@ const leerCopia = (clave) => {
  * La lista para quien va al supermercado sin tener cuenta.
  *
  * Lo que tacha se queda en su móvil: no puede cambiar la lista de nadie, pero
- * tampoco lo pierde al bloquear la pantalla, que era lo que pasaba antes.
+ * tampoco lo pierde al bloquear la pantalla, que era lo que pasaba antes. Lo que
+ * añadan o cojan en casa sí le llega mientras la mira.
  */
 export const ListaCompartidaPage = () => {
     const { token } = useParams();
@@ -36,23 +39,44 @@ export const ListaCompartidaPage = () => {
     const [error, setError] = useState(false);
     const [tachados, setTachados] = useState(() => leerTachados(clave));
 
-    useEffect(() => {
-        api.get(`shared-list/${token}/`, { timeout: 20000 })
-            .then(({ data }) => {
+    const [nuevos, setNuevos] = useState(() => new Set());
+
+    /** Devuelve si ha habido respuesta. Con `huella` solo llega algo si ha cambiado. */
+    const pedir = useCallback(async (huella) => {
+        try {
+            const { data, status } = await api.get(`shared-list/${token}/`, { params: { huella }, timeout: 20000 });
+            setSinConexion(false);
+            if (status !== 204) {
                 setLista(data);
                 try { localStorage.setItem(`${clave}_copia`, JSON.stringify(data)); } catch { /* sin espacio */ }
-            })
-            .catch((err) => {
-                if (err.response) {
-                    setLista(null);
-                    setError(true);
-                    localStorage.removeItem(`${clave}_copia`);
-                } else {
-                    // Sin cobertura sirve la que ya se vio, si la hay.
-                    setSinConexion(true);
-                }
-            });
+                return data;
+            }
+            return true;
+        } catch (err) {
+            if (err.response?.status === 404) {
+                setLista(null);
+                setError(true);
+                localStorage.removeItem(`${clave}_copia`);
+            } else {
+                // Sin cobertura sirve la que ya se vio, si la hay.
+                setSinConexion(true);
+            }
+            return false;
+        }
     }, [token, clave]);
+
+    useEffect(() => {
+        // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        pedir();
+    }, [pedir]);
+
+    useCadaPoco(async () => {
+        const antes = lista.items;
+        const llega = await pedir(lista.huella);
+        if (llega?.items) setNuevos(previos => new Set([...previos, ...comparar(antes, llega.items).nuevos]));
+        return Boolean(llega);
+    }, { activo: Boolean(lista) && !error, cada: 5000 });
 
     const alternar = (id) => {
         const copia = new Set(tachados);
@@ -103,7 +127,10 @@ export const ListaCompartidaPage = () => {
                                 >
                                     <Casilla marcada={hecho(item)} />
                                     <span className="min-w-0 flex-1">
-                                        <span className={`block leading-5 font-medium break-words ${hecho(item) ? 'line-through' : ''}`}>{item.name}</span>
+                                        <span className="block leading-5 font-medium break-words">
+                                            <span className={hecho(item) ? 'line-through' : ''}>{item.name}</span>
+                                            {!hecho(item) && nuevos.has(item.id) && <span className="text-sm font-normal text-acento"> · nuevo</span>}
+                                        </span>
                                         <span className="nota block break-words">{detalleDeLinea(item)}</span>
                                     </span>
                                     {item.coste != null && <span className="text-[15px] whitespace-nowrap tabular-nums">{euros(item.coste)}</span>}

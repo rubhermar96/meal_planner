@@ -125,6 +125,13 @@ if DB_ENGINE in ('sqlite', 'sqlite3'):
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': os.environ.get('SQLITE_PATH') or BASE_DIR / 'db.sqlite3',
+            'OPTIONS': {
+                # Cada transacción pide el turno de escribir al empezar. Si empezase
+                # leyendo y otra se le adelantara, fallaría con "database is locked"
+                # en vez de esperar: pasaba al tachar dos personas a la vez.
+                'transaction_mode': 'IMMEDIATE',
+                'timeout': 20,
+            },
         }
     }
 else:

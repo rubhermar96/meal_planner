@@ -6,6 +6,7 @@ vuelve a crear, sino que se ajusta línea a línea. Rehacerla de cero perdía el
 producto elegido y lo que se había tachado.
 """
 
+import hashlib
 from collections import namedtuple
 from datetime import timedelta
 
@@ -16,10 +17,11 @@ from precios.catalogo import donde_se_guarda
 from precios.coste import elegir
 from precios.servicio import productos_habituales
 from recipes.medidas import AL_GUSTO, es_basico
-from recipes.models import Ingredient
+from recipes.models import Ingredient, RecipeIngredient
 from recipes.texto import clave
 from . import almacen, gastos
-from .models import PantryItem, ShoppingList, ShoppingListItem
+from .models import DailyPlan, Gasto, PantryItem, ShoppingList, ShoppingListItem
+from .semana import lunes_de
 
 # Producto que se comprará en una línea y por cuánto. `sugerido` es verdadero
 # cuando no lo ha elegido nadie y es la aplicación la que lo propone.
@@ -125,6 +127,48 @@ def cambiar_de_pasillo(item):
     PantryItem.objects.filter(group=grupo, clave=buscada).update(category=item.category)
 
 
+# --- Enterarse de los cambios de otra persona ------------------------------
+
+def _resumir(*consultas):
+    return hashlib.sha256(repr([list(c) for c in consultas]).encode()).hexdigest()[:16]
+
+
+def huella(grupo, desde, hasta):
+    """
+    Cambia si cambia algo de lo que sale la lista: ella misma, el menú, las recetas
+    que lleva, lo que hay en casa o lo gastado.
+
+    Quien tiene la lista abierta pregunta con ella cada pocos segundos. Se calcula
+    mirando los datos, y no apuntando cada cambio en un contador, para que no haya
+    un sitio más donde olvidarse de hacerlo.
+    """
+    hoy = timezone.localdate()
+    # También lo de después: las sobras de la semana que viene se cocinan en esta.
+    planes = list(
+        DailyPlan.objects.filter(group=grupo, date__gte=min(hoy, desde)).order_by('id')
+        .values_list('id', 'date', 'meal_slot', 'meal', 'meal__base_servings', 'target_servings', 'cooked', 'batch')
+    )
+    return _resumir(
+        [hoy],
+        ShoppingListItem.objects
+        .filter(shopping_list__group=grupo, shopping_list__start_date=desde, shopping_list__end_date=hasta)
+        .order_by('id').values_list(
+            'id', 'name', 'quantity', 'unit', 'extra_quantity', 'is_purchased', 'purchased_by', 'at_home',
+            'category', 'producto_elegido'),
+        planes,
+        # Al editar una receta sus ingredientes se crean de nuevo, con otro id.
+        RecipeIngredient.objects.filter(meal__in={p[3] for p in planes if p[3]}).order_by('id').values_list('id'),
+        PantryItem.objects.filter(group=grupo).order_by('id').values_list('id', 'clave', 'quantity', 'unit', 'available'),
+        Gasto.objects.filter(group=grupo, week=lunes_de(desde)).order_by('id').values_list('id', 'amount', 'item', 'cubierto_por'),
+    )
+
+
+def huella_publica(lista):
+    """Lo mismo para quien solo tiene el enlace, que no ve más que las líneas."""
+    return _resumir(lista.items.filter(at_home=False).order_by('id').values_list(
+        'id', 'name', 'quantity', 'unit', 'extra_quantity', 'is_purchased', 'category', 'producto_elegido'))
+
+
 # --- Poner la lista al día -------------------------------------------------
 
 def _ajustar(item, pide, falta):
@@ -137,7 +181,7 @@ def _ajustar(item, pide, falta):
         # Se compró y aun así no llega (se ha añadido otro plato): hay que volver.
         gastos.al_volver_a_pedir(item)
         vuelve = True
-        item.is_purchased = False
+        item.is_purchased, item.purchased_by = False, None
         item.stored_quantity, item.stored_unit = 0, ''
 
     nuevo = {
@@ -169,6 +213,8 @@ def sincronizar_lista(grupo, desde, hasta):
     """
     almacen.bloquear(grupo)
     hoy = timezone.localdate()
+    # Antes de nada: si alguien cambia algo a partir de aquí, tiene que notarse.
+    al_empezar = huella(grupo, desde, hasta)
 
     lista = (
         ShoppingList.objects
@@ -178,6 +224,7 @@ def sincronizar_lista(grupo, desde, hasta):
     )
     if lista is None:
         lista = ShoppingList.objects.create(group=grupo, start_date=desde, end_date=hasta)
+    lista.huella = al_empezar
     if hasta < hoy:
         return lista
 

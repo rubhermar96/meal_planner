@@ -7,8 +7,8 @@ import { diaYMes } from '../../../utils/fechas';
 import { detalleDeLinea, euros } from '../resumen';
 
 /** Lista de la compra: se usa en su pantalla y al lado de la semana. */
-export const ListaCompra = ({ compra, onAbrir, onGasto }) => {
-    const { estado, pendientes, comprados, enCasa, enLista, total, gastado, porComprar, pasada, saldo, sinPrecio, preciosDel } = compra;
+export const ListaCompra = ({ compra, onAbrir, onGasto, marcarNuevos = false }) => {
+    const { estado, aLaVista, recogidos, nuevos, enCasa, enLista, total, gastado, porComprar, pasada, saldo, sinPrecio, preciosDel } = compra;
 
     if (estado === 'cargando') return <Aviso>Cargando…</Aviso>;
     if (estado === 'sin') {
@@ -43,7 +43,7 @@ export const ListaCompra = ({ compra, onAbrir, onGasto }) => {
                 <Aviso>Lo que planifiques en la semana aparecerá aquí.</Aviso>
             )}
 
-            {agruparPorCategoria(pendientes).map(pasillo => (
+            {agruparPorCategoria(aLaVista).map(pasillo => (
                 <section key={pasillo.value}>
                     <h3 className="rotulo pt-5 pb-1.5">{pasillo.label}</h3>
                     <ul className="divide-y">
@@ -52,19 +52,25 @@ export const ListaCompra = ({ compra, onAbrir, onGasto }) => {
                                 <button
                                     type="button"
                                     onClick={() => compra.tachar(item)}
-                                    aria-label={`Marcar ${item.name} como comprado`}
+                                    aria-label={item.is_purchased ? `Devolver ${item.name} a la lista` : `Marcar ${item.name} como comprado`}
                                     className="flex w-11 shrink-0 items-center"
                                 >
-                                    <Casilla />
+                                    <Casilla marcada={item.is_purchased} />
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => onAbrir(item)}
-                                    className="flex min-h-[54px] min-w-0 flex-1 items-center gap-3 py-1.5 text-left"
+                                    disabled={item.is_purchased}
+                                    className={`flex min-h-[54px] min-w-0 flex-1 items-center gap-3 py-1.5 text-left ${item.is_purchased ? 'text-apagado' : ''}`}
                                 >
                                     <span className="min-w-0 flex-1">
-                                        <span className="block leading-5 font-medium break-words">{item.name}</span>
-                                        <span className="nota block truncate">{detalleDeLinea(item)}</span>
+                                        <span className="block leading-5 font-medium break-words">
+                                            <span className={item.is_purchased ? 'line-through' : ''}>{item.name}</span>
+                                            {marcarNuevos && !item.is_purchased && nuevos.has(item.id) && <span className="text-sm font-normal text-acento"> · nuevo</span>}
+                                        </span>
+                                        <span className="nota block truncate">
+                                            {!item.is_purchased ? detalleDeLinea(item) : item.comprado_por ? `Lo ha cogido ${item.comprado_por}` : 'Comprado desde otro dispositivo'}
+                                        </span>
                                     </span>
                                     {item.coste != null && (
                                         <span className="text-[15px] whitespace-nowrap tabular-nums">{euros(item.coste)}</span>
@@ -76,11 +82,11 @@ export const ListaCompra = ({ compra, onAbrir, onGasto }) => {
                 </section>
             ))}
 
-            {comprados.length > 0 && (
+            {recogidos.length > 0 && (
                 <section>
-                    <h3 className="rotulo pt-5 pb-1.5">Comprado ({comprados.length})</h3>
+                    <h3 className="rotulo pt-5 pb-1.5">Comprado ({recogidos.length})</h3>
                     <ul>
-                        {comprados.map(item => (
+                        {recogidos.map(item => (
                             <li key={item.id}>
                                 <button
                                     type="button"
@@ -89,7 +95,10 @@ export const ListaCompra = ({ compra, onAbrir, onGasto }) => {
                                     className="flex min-h-11 w-full items-center gap-[22px] text-left text-apagado"
                                 >
                                     <Casilla marcada />
-                                    <span className="min-w-0 break-words line-through">{item.name}</span>
+                                    <span className="min-w-0 break-words">
+                                        <span className="line-through">{item.name}</span>
+                                        {item.comprado_por && <span className="text-sm"> · {item.comprado_por}</span>}
+                                    </span>
                                 </button>
                             </li>
                         ))}

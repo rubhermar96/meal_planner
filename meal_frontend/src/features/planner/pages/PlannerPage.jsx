@@ -40,7 +40,7 @@ export const PlannerPage = () => {
     const { costes, cargarCostes } = useCostes(grupoId);
     // Se pone al día al cambiar el menú. En el ordenador va al lado; en el móvil se
     // ve lo que sube, y queda guardada para abrirla luego sin cobertura.
-    const compra = useListaCompra({ grupoId, inicio, fin, version: menu.version });
+    const compra = useListaCompra({ grupoId, inicio, fin, version: menu.version, viva: esEscritorio });
 
     // { tipo: 'elegir', fecha, franja, planId? } | { tipo: 'plato', planId } | { tipo: 'linea', id } | { tipo: 'gasto' }
     const [hoja, setHoja] = useState(null);

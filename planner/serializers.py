@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from django.db import transaction
 from rest_framework import serializers
-from .compra import elegir_productos, sincronizar_lista
+from .compra import elegir_productos, huella_publica, sincronizar_lista
 from . import almacen, gastos, tandas
 from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem
 from precios.serializers import resumen_de_producto
@@ -195,6 +195,7 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
     producto = serializers.SerializerMethodField()
     sugerido = serializers.SerializerMethodField()
     pagado = serializers.SerializerMethodField()
+    comprado_por = serializers.SerializerMethodField()
 
     user_scoped_fields = {
         'shopping_list': lambda qs, user: qs.filter(group__members=user),
@@ -204,7 +205,7 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
         model = ShoppingListItem
         fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'extra_quantity',
                   'is_purchased', 'at_home', 'is_custom', 'category', 'coste', 'paquetes',
-                  'producto', 'producto_elegido', 'sugerido', 'pagado', 'client_id']
+                  'producto', 'producto_elegido', 'sugerido', 'pagado', 'comprado_por', 'client_id']
         # El repetido no es un error: la vista devuelve la línea que ya había.
         validators = []
         # Lo decide la vista, no el cliente
@@ -248,6 +249,13 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
             pagado = gastos.pagado_por_linea([obj])
         return pagado.get(obj.id, 0)
 
+    def get_comprado_por(self, obj):
+        """Quién lo ha cogido, si no es quien lo pregunta."""
+        quien = obj.purchased_by
+        if not obj.is_purchased or quien is None or quien == self.context['request'].user:
+            return None
+        return quien.first_name or quien.username
+
     def get_producto(self, obj):
         eleccion = self._eleccion(obj)
         return resumen_de_producto(eleccion.producto) if eleccion else None
@@ -256,6 +264,8 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
 class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
     otros_gastos = serializers.SerializerMethodField()
+    # Con esto se pregunta después si ha cambiado algo (ver novedades).
+    huella = serializers.SerializerMethodField()
 
     # Estos campos ya existen en el modelo, así que DRF los usará para validar
     # que vengan en el JSON (start_date, end_date, group).
@@ -265,16 +275,19 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
     class Meta:
         model = ShoppingList
         fields = ['id', 'start_date', 'end_date', 'group', 'items', 'created_at',
-                  'otros_gastos']
+                  'otros_gastos', 'huella']
         read_only_fields = ['items', 'created_at'] # Items se generan solos
 
     def get_items(self, obj):
         # Productos y gastos de toda la lista de una vez, no uno por línea.
-        items = list(obj.items.select_related('producto_elegido__tipo'))
+        items = list(obj.items.select_related('producto_elegido__tipo', 'purchased_by'))
         contexto = dict(
             self.context, elecciones=elegir_productos(items, obj.group), pagado=gastos.pagado_por_linea(items),
         )
         return ShoppingListItemSerializer(items, many=True, context=contexto).data
+
+    def get_huella(self, obj):
+        return getattr(obj, 'huella', None)
 
     def get_otros_gastos(self, obj):
         """
@@ -370,11 +383,16 @@ class ListaCompartidaSerializer(serializers.ModelSerializer):
     Versión pública y de solo lectura, para el enlace que se manda a quien va a
     comprar. No incluye el grupo ni nada que identifique a sus miembros.
     """
+    huella = serializers.SerializerMethodField()
     items = serializers.SerializerMethodField()
+
+    def get_huella(self, obj):
+        # Va delante de `items`: si algo cambia entre medias, se notará la próxima vez.
+        return huella_publica(obj)
 
     def get_items(self, obj):
         # Lo que ya hay en casa no le interesa a quien va a comprar.
-        pendientes = [i for i in obj.items.select_related('producto_elegido__tipo') if not i.at_home]
+        pendientes = [i for i in obj.items.select_related('producto_elegido__tipo', 'purchased_by') if not i.at_home]
         contexto = dict(self.context, elecciones=elegir_productos(pendientes, obj.group))
         return [
             {k: v for k, v in item.items() if k in self.CAMPOS_PUBLICOS}
@@ -386,5 +404,5 @@ class ListaCompartidaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ShoppingList
-        fields = ['start_date', 'end_date', 'items']
+        fields = ['start_date', 'end_date', 'huella', 'items']
         read_only_fields = fields

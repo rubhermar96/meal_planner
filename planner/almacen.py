@@ -213,9 +213,13 @@ def sacar(grupo, nombre, cantidad, unidad):
 @transaction.atomic
 def cocinar(plan):
     """Descuenta del almacén lo que lleva un plato. No hace nada si ya está hecho."""
-    if plan.cooked or not plan.meal_id:
+    if not plan.meal_id:
         return
     bloquear(plan.group)
+    # Ya con el turno: puede haberlo marcado otra persona ahora mismo.
+    plan.refresh_from_db(fields=['cooked', 'consumed'])
+    if plan.cooked:
+        return
     if plan.cooked is False:
         # Se había dicho que no, así que no contaba para su tanda.
         plan.cooked = None
@@ -260,6 +264,7 @@ def descocinar(plan, cocinado=None):
     "aún no" y False "al final no se hizo".
     """
     bloquear(plan.group)
+    plan.refresh_from_db(fields=['cooked', 'consumed'])
     for g in plan.consumed or []:
         fecha = g['bought_on'] and date.fromisoformat(g['bought_on'])
         gastar_antes = g['use_by'] and date.fromisoformat(g['use_by'])

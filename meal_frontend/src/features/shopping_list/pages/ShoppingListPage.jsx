@@ -21,7 +21,7 @@ export const ShoppingListPage = () => {
     const { activeGroup } = useAuth();
     const { inicio, fin, rango } = useSemana();
     const toast = useToast();
-    const compra = useListaCompra({ grupoId: activeGroup?.id, inicio, fin });
+    const compra = useListaCompra({ grupoId: activeGroup?.id, inicio, fin, viva: true });
 
     // El id de una línea, o 'gasto'
     const [abierto, setAbierto] = useState(null);
@@ -71,7 +71,7 @@ export const ShoppingListPage = () => {
                 <Aviso>Para tener una lista hace falta una casa. Créala en el apartado Casa.</Aviso>
             ) : (
                 <>
-                    <ListaCompra compra={compra} onAbrir={(i) => setAbierto(i.id)} onGasto={() => setAbierto('gasto')} />
+                    <ListaCompra compra={compra} onAbrir={(i) => setAbierto(i.id)} onGasto={() => setAbierto('gasto')} marcarNuevos />
                     {compra.enLista.length > 0 && (
                         <div className="mt-6 flex gap-2 *:flex-1">
                             <button type="button" onClick={compartir} className="boton">

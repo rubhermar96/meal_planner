@@ -52,6 +52,16 @@ cd meal_frontend && npm run build && npm run preview
 
 Abre http://localhost:4173, entra en Compra y para los dos servidores.
 
+## Dos personas a la vez
+
+Mientras se mira la lista, la interfaz pregunta cada 3 segundos si ha cambiado algo
+(`shopping-lists/<id>/novedades/`). Manda una huella de lo que tiene y, si coincide,
+la respuesta viene vacía. No hacen falta WebSockets ni otro servicio. Quien abre el
+enlace compartido también se entera, cada 5 segundos.
+
+Lo que toca la compra o el almacén empieza con `almacen.bloquear(grupo)` y vuelve a
+leer lo que va a cambiar: dos personas pueden tachar lo mismo en el mismo instante.
+
 ## Precios
 
 `python manage.py actualizar_precios` copia el catálogo de Mercadona a la base de

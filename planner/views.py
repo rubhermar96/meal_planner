@@ -3,11 +3,12 @@ from datetime import timedelta
 from uuid import uuid4
 
 from django.conf import settings
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, viewsets, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -255,6 +256,18 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
+    @action(detail=True, methods=['get'])
+    def novedades(self, request, pk=None):
+        """
+        La lista puesta al día si ha cambiado algo desde ?huella=; si no, nada (204).
+        La interfaz lo pregunta cada pocos segundos mientras se está mirando.
+        """
+        lista = self.get_object()
+        if request.query_params.get('huella') == compra.huella(lista.group, lista.start_date, lista.end_date):
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(self.get_serializer(
+            compra.sincronizar_lista(lista.group, lista.start_date, lista.end_date)).data)
+
     @action(detail=True, methods=['post'])
     def share(self, request, pk=None):
         """Genera (o reutiliza) el enlace público de la lista."""
@@ -310,14 +323,26 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
         ingrediente = obtener_ingrediente(self.request.user, serializer.validated_data['name'])
         serializer.save(is_custom=True, category=ingrediente.category)
 
+    @transaction.atomic
     def perform_update(self, serializer):
         """
         Tachar algo lo mete en el almacén; decir que ya se tiene, también. Y al
         revés cuando se deshace.
         """
-        antes = (serializer.instance.is_purchased, serializer.instance.at_home)
-        pasillo = serializer.instance.category
-        item = serializer.save()
+        # Dos personas pueden tachar lo mismo a la vez. La segunda espera su turno y
+        # vuelve a leer la línea: con la de antes, se compraría dos veces.
+        item = serializer.instance
+        almacen.bloquear(item.shopping_list.group)
+        try:
+            item.refresh_from_db()
+        except ShoppingListItem.DoesNotExist:
+            raise NotFound()
+
+        antes = (item.is_purchased, item.at_home)
+        pasillo = item.category
+        tachado = serializer.validated_data.get('is_purchased', item.is_purchased)
+        quien = {} if tachado == item.is_purchased else {'purchased_by': self.request.user if tachado else None}
+        item = serializer.save(**quien)
         if item.category != pasillo:
             compra.cambiar_de_pasillo(item)
         if item.is_purchased and not antes[0]:
@@ -497,4 +522,10 @@ class ListaCompartidaView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         # share_token nulo significa "no compartida": esas no se sirven.
-        return ShoppingList.objects.filter(share_token__isnull=False).prefetch_related('items')
+        return ShoppingList.objects.filter(share_token__isnull=False)
+
+    def retrieve(self, request, *args, **kwargs):
+        # Con ?huella= solo contesta si ha cambiado algo.
+        if request.query_params.get('huella') == compra.huella_publica(self.get_object()):
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return super().retrieve(request, *args, **kwargs)
