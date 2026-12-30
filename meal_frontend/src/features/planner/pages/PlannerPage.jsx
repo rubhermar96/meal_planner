@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addWeeks, parseISO } from 'date-fns';
 import { Link } from 'react-router-dom';
+import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Aviso } from '../../../components/Aviso';
 import { Hoja } from '../../../components/Hoja';
 import { NavegarSemana } from '../../../components/NavegarSemana';
@@ -10,8 +11,11 @@ import { useSemana } from '../../../hooks/useSemana';
 import { diaLargo, iso } from '../../../utils/fechas';
 import { PRINCIPALES } from '../../../utils/franjas';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { costeDelPlato } from '../../recipes/coste';
+import { useCostes } from '../../recipes/useCostes';
 import { useRecetario } from '../../recipes/useRecetario';
 import { DetalleLinea } from '../../shopping_list/components/DetalleLinea';
+import { GastoSemana } from '../../shopping_list/components/GastoSemana';
 import { ListaCompra } from '../../shopping_list/components/ListaCompra';
 import { useListaCompra } from '../../shopping_list/hooks/useListaCompra';
 import { DetallePlato } from '../components/DetallePlato';
@@ -31,10 +35,12 @@ export const PlannerPage = () => {
 
     const menu = useMenu({ grupoId, inicio, fin });
     const recetario = useRecetario(grupoId);
-    // En el ordenador la compra va al lado y se pone al día al cambiar el menú.
-    const compra = useListaCompra({ grupoId, inicio, fin, version: menu.version, activa: esEscritorio });
+    const { costes, cargarCostes } = useCostes(grupoId);
+    // Se pone al día al cambiar el menú. En el ordenador va al lado; en el móvil se
+    // ve lo que sube, y queda guardada para abrirla luego sin cobertura.
+    const compra = useListaCompra({ grupoId, inicio, fin, version: menu.version });
 
-    // { tipo: 'elegir', fecha, franja, planId? } | { tipo: 'plato', planId } | { tipo: 'linea', id }
+    // { tipo: 'elegir', fecha, franja, planId? } | { tipo: 'plato', planId } | { tipo: 'linea', id } | { tipo: 'gasto' }
     const [hoja, setHoja] = useState(null);
     const cerrar = () => setHoja(null);
 
@@ -47,6 +53,12 @@ export const PlannerPage = () => {
         const libre = ORDEN_DE_HUECOS.find(f => enElHueco(fecha, f).length === 0) ?? 'SNACK';
         setHoja({ tipo: 'elegir', fecha, franja: slot ?? libre, planId });
         recetario.cargar();
+        cargarCostes();
+    };
+
+    const abrirPlato = (p) => {
+        setHoja({ tipo: 'plato', planId: p.id });
+        if (p.meal) cargarCostes();
     };
 
     const elegir = async (comida) => {
@@ -78,6 +90,7 @@ export const PlannerPage = () => {
                     recetas={recetario.recetas}
                     historial={recetario.historial}
                     sugerencias={recetario.sugerencias}
+                    costes={costes}
                     estaSemana={estaSemana}
                     onElegir={elegir}
                 />
@@ -86,7 +99,7 @@ export const PlannerPage = () => {
     } else if (hoja?.tipo === 'plato' && plan) {
         const dia = parseISO(plan.date);
         detalle = (
-            <Hoja titulo={nombreDelPlan(plan)} sub={momento(dia, plan.meal_slot)} onCerrar={cerrar}>
+            <Hoja titulo={nombreDelPlan(plan)} sub={[momento(dia, plan.meal_slot), costeDelPlato(costes[plan.meal], plan.target_servings)].filter(Boolean).join(' · ')} onCerrar={cerrar}>
                 <DetallePlato
                     plan={plan}
                     dias={dias}
@@ -105,6 +118,8 @@ export const PlannerPage = () => {
         );
     } else if (linea) {
         detalle = <DetalleLinea key={linea.id} item={linea} compra={compra} onCerrar={cerrar} />;
+    } else if (hoja?.tipo === 'gasto') {
+        detalle = <GastoSemana key={inicio} semana={inicio} compra={compra} onCerrar={cerrar} />;
     }
 
     // --- Semana ---
@@ -130,7 +145,7 @@ export const PlannerPage = () => {
     const abierto = detalle && (hoja.tipo === 'plato' ? { plan: hoja.planId } : { fecha: hoja.fecha, franja: hoja.franja });
     const comun = {
         dias, planes, personasHabituales,
-        onAbrir: (p) => setHoja({ tipo: 'plato', planId: p.id }),
+        onAbrir: abrirPlato,
         onAnyadir: abrirSelector,
     };
 
@@ -146,7 +161,7 @@ export const PlannerPage = () => {
                 <>
                     <h2 className="subtitulo">Compra</h2>
                     <p className="nota mt-px mb-3.5">{compra.resumen}</p>
-                    <ListaCompra compra={compra} onAbrir={(item) => setHoja({ tipo: 'linea', id: item.id })} />
+                    <ListaCompra compra={compra} onAbrir={(item) => setHoja({ tipo: 'linea', id: item.id })} onGasto={() => setHoja({ tipo: 'gasto' })} />
                 </>
             )}
         >
@@ -160,7 +175,24 @@ export const PlannerPage = () => {
                 <div aria-busy={estado === 'cargando'} className={`transition-opacity ${estado === 'cargando' ? 'opacity-50' : ''}`}>
                     {esEscritorio
                         ? <SemanaEnTabla {...comun} abierto={abierto} />
-                        : <><SemanaEnLista {...comun} />{botonCompletar}</>}
+                        : (
+                            <>
+                                <SemanaEnLista {...comun} />
+                                {compra.total > 0 && (
+                                    <Link to="/shopping-list" className="flex min-h-14 items-center gap-3 border-t border-campo py-2">
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block font-medium">Compra</span>
+                                            <span className="nota block">{compra.resumen}</span>
+                                            {compra.saldo && (
+                                                <span className={`nota block ${compra.saldo.pasado ? 'text-acento' : ''}`}>{compra.saldo.texto}</span>
+                                            )}
+                                        </span>
+                                        <ChevronRightIcon className="size-5 shrink-0 text-apagado" />
+                                    </Link>
+                                )}
+                                {botonCompletar}
+                            </>
+                        )}
                 </div>
             )}
         </Pagina>

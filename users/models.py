@@ -20,6 +20,12 @@ class PlanningGroup(models.Model):
         default=2, validators=[MinValueValidator(1)], verbose_name="Personas habituales",
     )
     
+    # Lo que se quiere gastar en la compra de una semana. Vacío: sin presupuesto.
+    weekly_budget = models.DecimalField(
+        max_digits=7, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(1)], verbose_name="Presupuesto semanal",
+    )
+
     # Nota: aquí hubo un planning_config (JSON con los días que se planifican)
     # que nunca se llegó a leer ni a escribir. Cuando se implementen las franjas
     # configurables por grupo conviene modelarlas de forma explícita.

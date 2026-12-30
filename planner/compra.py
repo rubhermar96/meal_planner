@@ -12,12 +12,13 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from precios.catalogo import donde_se_guarda, sugerir
+from precios.catalogo import donde_se_guarda
+from precios.coste import elegir
 from precios.servicio import productos_habituales
 from recipes.medidas import AL_GUSTO, es_basico
 from recipes.models import Ingredient
 from recipes.texto import clave
-from . import almacen
+from . import almacen, gastos
 from .models import PantryItem, ShoppingList, ShoppingListItem
 
 # Producto que se comprará en una línea y por cuánto. `sugerido` es verdadero
@@ -36,16 +37,13 @@ def elegir_productos(items, grupo):
     if not items:
         return {}
 
-    habituales = productos_habituales(grupo)
+    sin_elegir = [i for i in items if i.producto_elegido is None]
+    propuestos = dict(zip([i.id for i in sin_elegir], elegir(
+        [(i.name, i.category, i.quantity, i.unit) for i in sin_elegir], productos_habituales(grupo),
+    )))
     elecciones = {}
     for item in items:
-        producto, sugerido = item.producto_elegido, False
-        if producto is None:
-            producto = habituales.get(clave(item.name))
-        if producto is None:
-            producto = sugerir(item.name, item.category, item.quantity, item.unit)
-            sugerido = producto is not None
-
+        producto, sugerido = propuestos.get(item.id) or (item.producto_elegido, False)
         if producto is not None:
             elecciones[item.id] = Eleccion(
                 producto, producto.compra_para(item.quantity, item.unit, item.name), sugerido
@@ -69,6 +67,8 @@ def comprar(item):
         cantidad, unidad = eleccion.producto.lo_que_trae(eleccion.compra.paquetes, item.unit)
         pasillo = donde_se_guarda(eleccion.producto, pasillo)
     _apuntar(item, almacen.guardar(grupo, item.name, cantidad, unidad, pasillo))
+    if eleccion and eleccion.compra:
+        gastos.al_comprar(item, eleccion.compra.coste)
 
 
 @transaction.atomic
@@ -93,6 +93,7 @@ def devolver(item, de_verdad_no_hay=False):
     """
     grupo = item.shopping_list.group
     almacen.bloquear(grupo)
+    gastos.al_devolver(item)
     if item.stored_unit:
         almacen.sacar(grupo, item.name, item.stored_quantity, item.stored_unit)
         _apuntar(item, (0, ''))
@@ -128,11 +129,14 @@ def cambiar_de_pasillo(item):
 
 def _ajustar(item, pide, falta):
     """Deja la línea como toca. Devuelve si ha cambiado algo."""
+    vuelve = False
     if item.is_purchased:
         # stored_unit vacío: se tachó antes de que hubiera almacén. Se respeta.
         if not falta or not item.stored_unit:
             return False
         # Se compró y aun así no llega (se ha añadido otro plato): hay que volver.
+        gastos.al_volver_a_pedir(item)
+        vuelve = True
         item.is_purchased = False
         item.stored_quantity, item.stored_unit = 0, ''
 
@@ -148,7 +152,7 @@ def _ajustar(item, pide, falta):
     }
     if not nuevo['at_home'] and item.at_home:
         item.stored_quantity, item.stored_unit = 0, ''
-    if item.pk and all(getattr(item, k) == v for k, v in nuevo.items()):
+    if item.pk and not vuelve and all(getattr(item, k) == v for k, v in nuevo.items()):
         return False
     for k, v in nuevo.items():
         setattr(item, k, v)

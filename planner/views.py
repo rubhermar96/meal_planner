@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, viewsets, status
 from rest_framework.decorators import action
@@ -8,32 +9,24 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from meal_backend.parametros import entero, fecha
+from meal_backend.parametros import entero, fecha, grupo_de
 from precios.catalogo import buscar as buscar_en_catalogo, candidatos
 from precios.models import Producto
+from precios.serializers import resumen_de_producto
 from precios.servicio import recordar_producto
 from recipes.servicio import obtener_ingrediente
 from recipes.texto import clave
-from users.models import PlanningGroup
-from . import almacen, compra, semana, ticket
-from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem, Ticket
+from . import almacen, compra, gastos, semana, ticket
+from .models import DailyPlan, Gasto, PantryItem, ShoppingList, ShoppingListItem, Ticket
 from .serializers import (
     DailyPlanSerializer,
+    GastoSerializer,
     ListaCompartidaSerializer,
     PantryItemSerializer,
     ShoppingListSerializer,
     ShoppingListItemSerializer,
     TicketRevisadoSerializer,
-    resumen_de_producto,
 )
-
-
-def _grupo_de(request, datos):
-    """El grupo indicado, si quien pregunta es miembro; si no, un 400."""
-    grupo = PlanningGroup.objects.filter(pk=entero(datos, 'group'), members=request.user).first()
-    if grupo is None:
-        raise ValidationError({"group": ["Selecciona un grupo al que pertenezcas."]})
-    return grupo
 
 
 class DailyPlanViewSet(viewsets.ModelViewSet):
@@ -64,7 +57,7 @@ class DailyPlanViewSet(viewsets.ModelViewSet):
         return queryset
 
     def _grupo(self, datos):
-        return _grupo_de(self.request, datos)
+        return grupo_de(self.request, datos)
 
     def list(self, request, *args, **kwargs):
         # Antes de enseñar la semana, lo de días pasados se da por cocinado.
@@ -373,7 +366,7 @@ class ShoppingListItemViewSet(viewsets.ModelViewSet):
         item.producto_elegido = producto
         item.save(update_fields=['producto_elegido'])
         if request.data.get('recordar'):
-            recordar_producto(item.shopping_list.group, item.name, producto)
+            recordar_producto(item.shopping_list.group, item.name, producto, request.user)
 
         return Response(self.get_serializer(item).data)
 
@@ -389,7 +382,7 @@ class PantryViewSet(viewsets.ModelViewSet):
         return queryset if grupo is None else queryset.filter(group_id=grupo)
 
     def list(self, request, *args, **kwargs):
-        almacen.poner_al_dia(_grupo_de(request, request.query_params))
+        almacen.poner_al_dia(grupo_de(request, request.query_params))
         return super().list(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
@@ -418,7 +411,7 @@ class PantryViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def suggestions(self, request):
         """Qué se puede cocinar con lo que hay, y qué falta para lo demás."""
-        grupo = _grupo_de(request, request.query_params)
+        grupo = grupo_de(request, request.query_params)
         almacen.poner_al_dia(grupo)
         return Response(almacen.sugerencias(grupo))
 
@@ -428,7 +421,7 @@ class PantryViewSet(viewsets.ModelViewSet):
         Lee el PDF de un ticket y propone qué es cada línea. No guarda nada: eso
         lo hace save_ticket, cuando alguien lo ha revisado.
         """
-        grupo = _grupo_de(request, request.data)
+        grupo = grupo_de(request, request.data)
         fichero = request.FILES.get('file')
         if fichero is None:
             raise ValidationError({"error": "Falta el PDF del ticket."})
@@ -451,11 +444,37 @@ class PantryViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'])
     def save_ticket(self, request):
         """Guarda las líneas ya revisadas de un ticket."""
-        grupo = _grupo_de(request, request.data)
+        grupo = grupo_de(request, request.data)
         datos = TicketRevisadoSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
         entradas, repetidas = ticket.guardar(grupo, **datos.validated_data)
         return Response({'guardados': entradas, 'ya_estaban': repetidas}, status=status.HTTP_201_CREATED)
+
+
+class GastoViewSet(viewsets.GenericViewSet):
+    """Lo gastado en la compra de cada semana. Las reglas están en gastos.py."""
+    serializer_class = GastoSerializer
+    queryset = Gasto.objects.all()
+
+    def get_queryset(self):
+        return super().get_queryset().filter(group__members=self.request.user)
+
+    def list(self, request):
+        grupo = grupo_de(request, request.query_params)
+        return Response(gastos.de_la_semana(grupo, semana.lunes_de(fecha(request.query_params, 'week'))))
+
+    def create(self, request):
+        grupo = grupo_de(request, request.data)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        gasto = gastos.apuntar(grupo, datos['week'], datos['amount'], datos['concepto'].strip(), datos['sustituye'])
+        return Response({'id': gasto.id}, status=status.HTTP_201_CREATED)
+
+    def destroy(self, request, pk=None):
+        # Lo tachado se quita destachándolo, y un ticket no se puede volver a leer.
+        get_object_or_404(self.get_queryset(), pk=entero({'pk': pk}, 'pk'), origen=Gasto.MANUAL).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ListaCompartidaView(generics.RetrieveAPIView):

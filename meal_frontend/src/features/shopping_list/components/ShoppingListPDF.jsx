@@ -16,7 +16,7 @@ const estilos = StyleSheet.create({
 
 /** La lista por pasillos y con lo que hay que coger, como en la pantalla. */
 export const ShoppingListPDF = ({ items, rango }) => {
-    const total = items.reduce((suma, i) => suma + (i.coste ?? 0), 0);
+    const total = items.reduce((suma, i) => suma + (i.pagado || i.coste || 0), 0);
 
     return (
         <Document title={`Compra, ${rango}`} language="es">

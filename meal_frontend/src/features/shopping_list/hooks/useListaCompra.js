@@ -3,10 +3,11 @@ import api from '../../../api/axios';
 import { useToast } from '../../../hooks/useToast';
 import { leerIngrediente } from '../../../utils/cantidades';
 import { mensajeDeError } from '../../../utils/errores';
+import { iso } from '../../../utils/fechas';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { aplicar, esPasajero, esProvisional } from '../cola';
 import { guardarCopia, leerCopia } from '../copias';
-import { euros, repartir } from '../resumen';
+import { euros, repartir, saldo } from '../resumen';
 import { useColaCompra } from './useColaCompra';
 
 /**
@@ -21,7 +22,7 @@ import { useColaCompra } from './useColaCompra';
  */
 export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = true }) => {
     const toast = useToast();
-    const { user } = useAuth();
+    const { user, activeGroup } = useAuth();
     const { cola, anotaciones } = useColaCompra();
 
     const semana = `${grupoId}_${inicio}`;
@@ -172,12 +173,14 @@ export const useListaCompra = ({ grupoId, inicio, fin, version = 0, activa = tru
         // Lo apuntado para la lista de otra semana no se enseña aquí.
         return aplicar(lista.items, anotaciones.filter(a => a.tipo !== 'crear' || a.datos.shopping_list === lista.id));
     }, [lista, anotaciones]);
-    const partes = repartir(items);
+    const partes = repartir(items, { otros: lista?.otros_gastos ?? 0, pasada: fin < iso(new Date()) });
+    const presupuesto = Number(activeGroup?.weekly_budget ?? 0);
 
     return {
         lista, items, estado, cargar, ...partes,
         sinConexion: conexion === 'sin',
         porGuardar: anotaciones.length,
+        saldo: saldo(partes.total, presupuesto),
         resumen: estado !== 'listo' ? 'Cargando…'
             : partes.enLista.length === 0 ? 'Sin productos'
             : [

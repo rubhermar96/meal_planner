@@ -86,7 +86,7 @@ class PlanningGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlanningGroup
         fields = ['id', 'name', 'members', 'members_names', 'members_detail',
-                  'default_servings', 'created_at']
+                  'default_servings', 'weekly_budget', 'created_at']
         read_only_fields = ['members', 'created_at']
 
 

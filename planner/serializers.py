@@ -1,10 +1,14 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from .compra import elegir_productos, sincronizar_lista
-from . import almacen
+from . import almacen, gastos
 from .models import DailyPlan, PantryItem, ShoppingList, ShoppingListItem
+from precios.serializers import resumen_de_producto
 from recipes.categorias import CATEGORIAS
 from recipes.serializers import MealSerializer
 from recipes.texto import clave
+from .semana import lunes_de
 from django.db.models import Q
 
 
@@ -87,19 +91,6 @@ class DailyPlanSerializer(UserScopedRelationsMixin, serializers.ModelSerializer)
         return super().update(instance, validated_data)
 
 
-def resumen_de_producto(producto):
-    return {
-        'id': producto.id,
-        'nombre': producto.nombre,
-        'presentacion': producto.presentacion,
-        'miniatura': producto.miniatura,
-        'precio': producto.precio,
-        'precio_referencia': producto.precio_referencia,
-        'unidad_referencia': producto.unidad_referencia,
-        'actualizado_en': producto.actualizado_en,
-    }
-
-
 class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     """
     Se usa anidado (solo lectura) dentro de ShoppingListSerializer y también
@@ -112,6 +103,7 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
     paquetes = serializers.SerializerMethodField()
     producto = serializers.SerializerMethodField()
     sugerido = serializers.SerializerMethodField()
+    pagado = serializers.SerializerMethodField()
 
     user_scoped_fields = {
         'shopping_list': lambda qs, user: qs.filter(group__members=user),
@@ -121,7 +113,7 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
         model = ShoppingListItem
         fields = ['id', 'shopping_list', 'name', 'quantity', 'unit', 'extra_quantity',
                   'is_purchased', 'at_home', 'is_custom', 'category', 'coste', 'paquetes',
-                  'producto', 'producto_elegido', 'sugerido', 'client_id']
+                  'producto', 'producto_elegido', 'sugerido', 'pagado', 'client_id']
         # El repetido no es un error: la vista devuelve la línea que ya había.
         validators = []
         # Lo decide la vista, no el cliente
@@ -153,6 +145,18 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
         eleccion = self._eleccion(obj)
         return bool(eleccion and eleccion.sugerido)
 
+    def get_pagado(self, obj):
+        """
+        Lo que se apuntó al tacharlo. No tiene por qué ser lo que cuesta hoy, y es
+        cero si el gasto ya consta por otro lado (un ticket).
+        """
+        if not obj.is_purchased:
+            return None
+        pagado = self.context.get('pagado')
+        if pagado is None:
+            pagado = gastos.pagado_por_linea([obj])
+        return pagado.get(obj.id, 0)
+
     def get_producto(self, obj):
         eleccion = self._eleccion(obj)
         return resumen_de_producto(eleccion.producto) if eleccion else None
@@ -160,7 +164,7 @@ class ShoppingListItemSerializer(UserScopedRelationsMixin, serializers.ModelSeri
 
 class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
-    coste_estimado = serializers.SerializerMethodField()
+    otros_gastos = serializers.SerializerMethodField()
 
     # Estos campos ya existen en el modelo, así que DRF los usará para validar
     # que vengan en el JSON (start_date, end_date, group).
@@ -170,44 +174,23 @@ class ShoppingListSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
     class Meta:
         model = ShoppingList
         fields = ['id', 'start_date', 'end_date', 'group', 'items', 'created_at',
-                  'coste_estimado']
+                  'otros_gastos']
         read_only_fields = ['items', 'created_at'] # Items se generan solos
 
-    def _elecciones(self, obj):
-        """Los productos de toda la lista de una vez, no uno por línea."""
-        cache = self.context.setdefault('_elecciones_por_lista', {})
-        if obj.id not in cache:
-            cache[obj.id] = elegir_productos(
-                obj.items.select_related('producto_elegido__tipo'), obj.group
-            )
-        return cache[obj.id]
-
     def get_items(self, obj):
-        contexto = dict(self.context, elecciones=self._elecciones(obj))
-        return ShoppingListItemSerializer(obj.items.all(), many=True, context=contexto).data
+        # Productos y gastos de toda la lista de una vez, no uno por línea.
+        items = list(obj.items.select_related('producto_elegido__tipo'))
+        contexto = dict(
+            self.context, elecciones=elegir_productos(items, obj.group), pagado=gastos.pagado_por_linea(items),
+        )
+        return ShoppingListItemSerializer(items, many=True, context=contexto).data
 
-    def get_coste_estimado(self, obj):
+    def get_otros_gastos(self, obj):
         """
-        Suma de lo que sí sabemos. Se acompaña de cuántas líneas quedan sin
-        precio, para que nadie lea el total como si fuera la compra entera.
+        Lo gastado esa semana aparte de lo que sigue tachado. El total lo suma el
+        móvil, que sin cobertura también tiene que saberlo.
         """
-        elecciones = self._elecciones(obj)
-        costes = []
-        for item in obj.items.all():
-            if item.at_home:
-                continue
-            eleccion = elecciones.get(item.id)
-            costes.append(eleccion.compra.coste if eleccion and eleccion.compra else None)
-
-        conocidos = [c for c in costes if c is not None]
-        if not conocidos:
-            return None
-
-        return {
-            'total': round(sum(conocidos), 2),
-            'lineas_con_precio': len(conocidos),
-            'lineas_sin_precio': len(costes) - len(conocidos),
-        }
+        return gastos.fuera_de_la_lista(obj)
 
     def validate(self, data):
         start_date = data.get('start_date', getattr(self.instance, 'start_date', None))
@@ -258,6 +241,20 @@ class PantryItemSerializer(UserScopedRelationsMixin, serializers.ModelSerializer
         if repetido:
             raise serializers.ValidationError("Ya hay otra línea con ese nombre.")
         return valor
+
+
+class GastoSerializer(serializers.Serializer):
+    """Algo que se ha pagado, apuntado a mano."""
+    week = serializers.DateField()
+    amount = serializers.DecimalField(max_digits=7, decimal_places=2, min_value=Decimal('0.01'))
+    concepto = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    # Es lo que ha costado de verdad lo tachado en la lista, no otra compra.
+    sustituye = serializers.BooleanField(default=False)
+
+    def validate_week(self, valor):
+        if not 2000 <= valor.year <= 2100:
+            raise serializers.ValidationError("Esa fecha no es válida.")
+        return lunes_de(valor)
 
 
 class LineaDeTicketSerializer(serializers.Serializer):

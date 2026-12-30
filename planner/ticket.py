@@ -10,8 +10,8 @@ El PDF no se guarda: lleva el número de la tarjeta y la tienda.
 
 import hashlib
 import re
-from collections import namedtuple
-from datetime import datetime
+from collections import Counter, namedtuple
+from datetime import datetime, timedelta
 from io import BytesIO
 
 from django.db import transaction
@@ -24,8 +24,9 @@ from precios.catalogo import (
 from recipes.categorias import CATEGORIA_POR_DEFECTO, sugerir_categoria
 from recipes.models import Ingredient
 from recipes.texto import clave, palabras
-from . import almacen
+from . import almacen, gastos
 from .models import NombreDeTicket, PantryItem, ShoppingList, Ticket
+from .semana import lunes_de
 
 MAXIMO_BYTES = 3 * 1024 * 1024
 MAXIMO_PAGINAS = 10
@@ -216,24 +217,41 @@ def reconocer(leido, grupo):
 
 
 def _lineas_de_la_lista(grupo, fecha):
-    """{clave: línea} de la lista de la compra de la semana del ticket."""
-    lista = (
-        ShoppingList.objects.filter(group=grupo, start_date__lte=fecha, end_date__gte=fecha)
-        .order_by('-created_at').first()
-    )
-    return {clave(i.name): i for i in lista.items.all()} if lista else {}
+    """
+    {clave: línea} de la lista de la semana del ticket. De la siguiente, solo lo
+    tachado: quien compra el sábado lo del lunes ya lo ha metido en casa.
+    """
+    def lineas(dia, **filtro):
+        lista = (
+            ShoppingList.objects.filter(group=grupo, start_date__lte=dia, end_date__gte=dia)
+            .order_by('-created_at').first()
+        )
+        return {clave(i.name): i for i in lista.items.filter(**filtro).select_related('shopping_list')} if lista else {}
+
+    return {
+        **lineas(fecha),
+        **lineas(fecha + timedelta(days=7), is_purchased=True, stored_unit__gt=''),
+    }
+
+
+def _semana_del_ticket(fecha, tachadas):
+    """El lunes de la semana para la que era la compra: la de la mayoría de lo tachado."""
+    semanas = Counter(lunes_de(i.shopping_list.start_date) for i in tachadas)
+    return semanas.most_common(1)[0][0] if semanas else lunes_de(fecha)
 
 
 @transaction.atomic
 def guardar(grupo, fecha, total, huella, lineas):
     """
-    Mete en el almacén las líneas revisadas y tacha las que estaban en la lista.
+    Mete en el almacén las líneas revisadas, tacha las que estaban en la lista y
+    apunta lo que se pagó.
 
     Devuelve cuántas han entrado y cuántas ya estaban.
     """
     almacen.bloquear(grupo)
     en_lista = _lineas_de_la_lista(grupo, fecha)
     entradas = repetidas = 0
+    de_la_lista = []
 
     for linea in lineas:
         nombre = ' '.join(linea['name'].split())
@@ -248,6 +266,7 @@ def guardar(grupo, fecha, total, huella, lineas):
         item = en_lista.get(clave(nombre))
         if item and item.is_purchased and item.stored_unit:
             repetidas += 1
+            de_la_lista.append(item)
             continue
 
         entrada = almacen.guardar(
@@ -258,5 +277,8 @@ def guardar(grupo, fecha, total, huella, lineas):
             item.stored_quantity, item.stored_unit = entrada
             item.save()
 
-    Ticket.objects.get_or_create(group=grupo, huella=huella, defaults={'date': fecha, 'total': total})
+    leido, nuevo = Ticket.objects.get_or_create(
+        group=grupo, huella=huella, defaults={'date': fecha, 'total': total})
+    if nuevo:
+        gastos.al_leer_ticket(leido, de_la_lista, _semana_del_ticket(fecha, de_la_lista))
     return entradas, repetidas

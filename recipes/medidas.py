@@ -46,7 +46,12 @@ _PESO_DE_UNA = {
     'lima': 70, 'limon': 120, 'mandarina': 80, 'mango': 300, 'manzana': 180, 'melocoton': 150,
     'naranja': 200, 'patata': 180, 'pechuga': 200, 'pepino': 250, 'pera': 170, 'pimiento': 180,
     'platano': 150, 'puerro': 150, 'tomate': 120, 'yogur': 125, 'zanahoria': 80,
+    # "4 de bacon" son cuatro lonchas.
+    'bacon': 20, 'jamon': 20, 'salchicha': 40, 'chorizo': 80, 'morcilla': 100,
 }
+
+# Se piden por envases: "2 botes de garbanzos" son dos botes, pesen lo que pesen.
+ENVASES = {'lata', 'bote', 'paquete', 'sobre'}
 
 # Se compran de tarde en tarde y duran meses: interesa si hay o no, no cuánto.
 _BASICOS = {

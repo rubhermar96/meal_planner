@@ -12,11 +12,14 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from recipes.models import Ingredient
+from recipes.models import Ingredient, Meal, RecipeIngredient
+from users.models import PlanningGroup
 from . import catalogo
 from .models import EquivalenciaIngrediente, Producto, Proveedor, TipoProducto
 from .proveedores import ErrorDeProveedor, ProveedorMercadona
@@ -91,6 +94,30 @@ class CompraTests(APITestCase):
         malla = self._producto(nombre='Cebollas', envase='Malla', tamano=1.0)
         self.assertEqual(malla.compra_para(4, 'unidades'), (1, 4.60, True))     # 600 g
         self.assertEqual(malla.compra_para(10, 'unidades'), (2, 9.20, True))    # 1,5 kg
+
+    def test_los_envases_se_cuentan_aunque_no_se_sepa_lo_que_pesan(self):
+        bote = self._producto(nombre='Garbanzo cocido', envase='Bote', tamano=0.4)
+        self.assertEqual(bote.compra_para(2, 'bote', 'Garbanzos'), (2, 9.20, True))
+        atun = self._producto(nombre='Atún', envase='Pack-3', tamano=0.24, unidades_pack=3)
+        self.assertEqual(atun.compra_para(2, 'lata').paquetes, 1)
+        self.assertEqual(atun.compra_para(2, 'paquete').paquetes, 2)
+
+    def test_usar_un_poco_cuesta_un_poco(self):
+        aceite = self._producto(nombre='Aceite de oliva', envase='Botella', tamano=1, unidad_referencia='l')
+        self.assertAlmostEqual(aceite.coste_de_usar(2, 'cucharada'), 4.60 * 0.03)
+        self.assertEqual(aceite.coste_de_usar(0, 'al gusto'), 0)
+        self.assertEqual(aceite.coste_de_usar(1, 'chorrito', 'Aceite'), 0)
+        self.assertAlmostEqual(self._producto(tamano=1).coste_de_usar(4, 'unidades', 'Cebolla'), 4.60 * 0.6)
+        self.assertIsNone(self._producto(precio=None).coste_de_usar(200, 'gramos'))
+        # Sin forma de medirlo, uno como mucho: igual que en la lista.
+        self.assertEqual(self._producto(nombre='Pizza').coste_de_usar(3, 'unidades'), 4.60)
+
+    def test_cuatro_de_bacon_son_cuatro_lonchas(self):
+        tipo = TipoProducto.objects.create(proveedor='MERCADONA', id_externo='b', nombre='Bacón',
+                                           ruta='Charcutería y quesos > Bacón y salchichas')
+        bacon = self._producto(nombre='Bacón cintas', envase='', tamano=0.26, unidades_pack=2, tipo=tipo)
+        self.assertEqual(bacon.compra_para(4, 'unidades', 'Bacon').paquetes, 1)
+        self.assertEqual(bacon.lo_que_trae(1, 'unidades'), (260, 'gramos'))
 
     def test_lo_que_entra_en_casa_es_el_envase_entero(self):
         self.assertEqual(self._producto().lo_que_trae(2), (1200, 'gramos'))
@@ -193,6 +220,25 @@ class CatalogoTests(APITestCase):
                          'Aceite de oliva 1º Hacendado')
         self.assertEqual(self._nombre('aceite de oliva', 'DESPENSA', 5, 'litros'),
                          'Aceite de oliva 0,4º Hacendado')
+
+    def test_no_se_proponen_huevos_cocidos_ni_aceite_en_spray(self):
+        huevos = TipoProducto.objects.create(proveedor='MERCADONA', id_externo='h', nombre='Huevos',
+                                             ruta='Huevos, leche y mantequilla > Huevos')
+        aceite = TipoProducto.objects.get(nombre='Aceite de oliva')
+        for i, nombre, tipo, precio, envase in [
+            ('h1', 'Huevos cocidos', huevos, '1.00', 'Paquete'), ('h2', 'Huevos grandes L', huevos, '2.00', 'Paquete'),
+            ('a1', 'Aceite de oliva suave', aceite, '1.00', 'Spray'),
+        ]:
+            Producto.objects.create(proveedor='MERCADONA', id_externo=i, nombre=nombre, tipo=tipo, envase=envase,
+                                    precio=Decimal(precio), tamano=1, unidad_referencia='ud' if i[0] == 'h' else 'l')
+        self.assertEqual(self._nombre('huevos', 'LACTEOS', 3, 'unidades'), 'Huevos grandes L')
+        self.assertEqual(self._nombre('huevos cocidos', 'LACTEOS', 3, 'unidades'), 'Huevos cocidos')
+        self.assertEqual(self._nombre('aceite de oliva', 'DESPENSA', 50, 'mililitros'), 'Aceite de oliva 1º Hacendado')
+
+    def test_lo_recordado_se_olvida_si_cambia_el_catalogo(self):
+        self.assertIn(self._nombre('tomate', 'VERDURA'), ['Tomates', 'Tomate pera'])
+        Producto.objects.filter(nombre__startswith='Tomate').delete()
+        self.assertIsNone(self._nombre('tomate', 'VERDURA'))
 
     def test_si_nada_se_parece_lo_bastante_no_se_propone_nada(self):
         self.assertIsNone(self._nombre('ternera', 'CARNE'))
@@ -443,3 +489,93 @@ class TiposDeProductoTests(APITestCase):
         vincular_ingredientes_con_tipos()
         ingrediente.refresh_from_db()
         self.assertEqual(ingrediente.tipo_producto, otro)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class CosteDeRecetasTests(APITestCase):
+    def setUp(self):
+        self.yo = User.objects.create_user('yo', 'yo@correo.com', 'ClaveSegura123')
+        self.otro = User.objects.create_user('otro', 'otro@correo.com', 'ClaveSegura123')
+        self.casa = PlanningGroup.objects.create(name='Casa')
+        self.casa.members.add(self.yo)
+        self.arroz = self._producto('1', 'Arroz redondo', '1.00', 1)
+        self.bomba = self._producto('2', 'Arroz bomba', '4.00', 1)
+        self._producto('3', 'Pollo', '6.00', 1)
+        self.receta = self._receta(self.yo, 'Paella', 4, ('Arroz', 400, 'gramos'), ('Pollo', 500, 'gramos'),
+                                   ('Agua', 1, 'litros'), ('Sal', 0, 'al gusto'))
+        self.client.force_authenticate(user=self.yo)
+
+    def _producto(self, id_externo, nombre, precio, tamano):
+        return Producto.objects.create(proveedor=Proveedor.MERCADONA, id_externo=id_externo, nombre=nombre,
+                                       precio=Decimal(precio), tamano=tamano, unidad_referencia='kg')
+
+    def _receta(self, usuario, nombre, raciones, *ingredientes):
+        receta = Meal.objects.create(name=nombre, user=usuario, base_servings=raciones)
+        for nombre, cantidad, unidad in ingredientes:
+            ingrediente, _ = Ingredient.objects.get_or_create(name=nombre, user=usuario)
+            RecipeIngredient.objects.create(meal=receta, ingredient=ingrediente, quantity=cantidad, unit=unidad)
+        return receta
+
+    def _costes(self, grupo=None):
+        return self.client.get(f'/api/precios/recetas/?group={(grupo or self.casa).id}')
+
+    def test_cuenta_la_parte_que_se_gasta_por_persona(self):
+        # 0,40 de arroz y 3 de pollo entre cuatro. Ni el agua ni la sal.
+        self.assertEqual(self._costes().json(), {str(self.receta.id): {'por_persona': 0.85, 'sin_precio': []}})
+
+    def test_lo_que_no_se_sabe_se_dice_y_si_es_mucho_no_se_da_cifra(self):
+        una = self._receta(self.yo, 'Una', 1, ('Arroz', 100, 'gramos'), ('Pollo', 100, 'gramos'), ('Unicornio', 1, 'unidades'))
+        media = self._receta(self.yo, 'Media', 1, ('Arroz', 100, 'gramos'), ('Unicornio', 1, 'unidades'))
+        self._receta(self.yo, 'Nada', 1, ('Sal', 0, 'al gusto'))
+        costes = self._costes().json()
+        self.assertEqual(costes[str(una.id)], {'por_persona': 0.7, 'sin_precio': ['Unicornio']})
+        self.assertEqual(costes[str(media.id)], {'por_persona': None, 'sin_precio': ['Unicornio']})
+        self.assertEqual(len(costes), 3)
+
+    def test_el_desglose_dice_el_producto_y_se_puede_cambiar(self):
+        ruta = f'/api/precios/recetas/{self.receta.id}/?group={self.casa.id}'
+        datos = self.client.get(ruta).json()
+        self.assertEqual([(l['nombre'], l['coste'], l['producto']['nombre'], l['sugerido']) for l in datos['lineas']],
+                         [('Arroz', 0.4, 'Arroz redondo', True), ('Pollo', 3.0, 'Pollo', True)])
+
+        linea = datos['lineas'][0]['id']
+        opciones = self.client.get(f'/api/precios/ingredientes/{linea}/productos/').json()['results']
+        self.assertEqual([(p['nombre'], p['coste']) for p in opciones], [('Arroz redondo', 0.4), ('Arroz bomba', 1.6)])
+        self.assertEqual(self.client.post(f'/api/precios/ingredientes/{linea}/elegir/', {
+            'group': self.casa.id, 'producto': self.bomba.id}, format='json').status_code, 200)
+        arroz = self.client.get(ruta).json()['lineas'][0]
+        self.assertEqual((arroz['coste'], arroz['producto']['nombre'], arroz['sugerido']), (1.6, 'Arroz bomba', False))
+
+    def test_elegir_para_un_ingrediente_de_todos_no_se_lo_cambia_a_los_demas(self):
+        comun = Ingredient.objects.create(name='Harina', user=None)
+        linea = RecipeIngredient.objects.create(meal=self.receta, ingredient=comun, quantity=100, unit='gramos')
+        self.client.post(f'/api/precios/ingredientes/{linea.id}/elegir/', {
+            'group': self.casa.id, 'producto': self.bomba.id}, format='json')
+        self.assertFalse(comun.equivalencias.exists())
+        ultima = self.client.get(f'/api/precios/recetas/{self.receta.id}/?group={self.casa.id}').json()['lineas'][-1]
+        self.assertEqual(ultima['producto']['nombre'], 'Arroz bomba')
+
+    def test_no_se_ven_las_recetas_ni_los_precios_de_otros(self):
+        ajena = self._receta(self.otro, 'Secreta', 1, ('Arroz', 100, 'gramos'))
+        suya = PlanningGroup.objects.create(name='Suya')
+        linea = ajena.ingredients.get().id
+        self.assertEqual(self._costes(suya).status_code, 400)
+        self.assertNotIn(str(ajena.id), self._costes().json())
+        for ruta in (f'recetas/{ajena.id}/?group={self.casa.id}', f'ingredientes/{linea}/productos/'):
+            self.assertEqual(self.client.get(f'/api/precios/{ruta}').status_code, 404)
+        self.assertEqual(self.client.post(f'/api/precios/ingredientes/{linea}/elegir/', {
+            'group': self.casa.id, 'producto': self.bomba.id}, format='json').status_code, 404)
+        self.client.logout()
+        self.assertEqual(self._costes().status_code, 401)
+
+    def test_no_hace_mas_consultas_cuantas_mas_recetas_hay(self):
+        def consultas():
+            with CaptureQueriesContext(connection) as contexto:
+                self._costes()
+            return len(contexto)
+
+        self._costes()
+        pocas = consultas()
+        for i in range(5):
+            self._receta(self.yo, f'R{i}', 2, ('Arroz', 400, 'gramos'), ('Pollo', 500, 'gramos'))
+        self.assertEqual(consultas(), pocas)

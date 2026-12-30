@@ -1,4 +1,4 @@
-import { lazy, useEffect, useState } from 'react';
+import { lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeftIcon, PencilIcon, StarIcon } from '@heroicons/react/24/outline';
 import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
@@ -12,6 +12,8 @@ import { useToast } from '../../../hooks/useToast';
 import { useVolver } from '../../../hooks/useVolver';
 import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { ElegirProducto } from '../../shopping_list/components/ElegirProducto';
+import { CosteReceta } from '../components/CosteReceta';
 import { Ingredientes } from '../components/Ingredientes';
 import { PlanificarReceta } from '../components/PlanificarReceta';
 import { pasosDe } from '../pasos';
@@ -23,7 +25,8 @@ export const RecipeDetailPage = () => {
     const { id } = useParams();
     const [parametros] = useSearchParams();
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { user, activeGroup } = useAuth();
+    const grupoId = activeGroup?.id;
     const irAtras = useVolver('/recipes');
     const toast = useToast();
 
@@ -32,6 +35,9 @@ export const RecipeDetailPage = () => {
     const [personas, setPersonas] = useState(() => Math.max(0, Number.parseInt(parametros.get('personas'), 10) || 0));
     const [franja, setFranja] = useState('LUNCH');
     const [confirmando, setConfirmando] = useState(false);
+    const [desglose, setDesglose] = useState(null);
+    // Ingrediente al que se le está cambiando el producto
+    const [eligiendo, setEligiendo] = useState(null);
 
     useEffect(() => {
         let vigente = true;
@@ -48,6 +54,20 @@ export const RecipeDetailPage = () => {
             });
         return () => { vigente = false; };
     }, [id, navigate, toast]);
+
+    const cargarCoste = useCallback(async () => {
+        if (!grupoId) return;
+        try {
+            const { data } = await api.get(`precios/recetas/${id}/`, { params: { group: grupoId } });
+            setDesglose({ ...data, receta: id });
+        } catch { /* Es un dato de más: sin él, la receta se ve igual */ }
+    }, [id, grupoId]);
+
+    useEffect(() => {
+        // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        cargarCoste();
+    }, [cargarCoste]);
 
     const volver = (
         <button type="button" onClick={irAtras} aria-label="Volver" className="boton-icono -ml-3.5">
@@ -94,6 +114,17 @@ export const RecipeDetailPage = () => {
         }
     };
 
+    const elegirProducto = async (producto) => {
+        try {
+            await api.post(`precios/ingredientes/${eligiendo}/elegir/`, { group: grupoId, producto: producto.id });
+            await cargarCoste();
+        } catch (error) {
+            toast.error(mensajeDeError(error, 'No se ha podido guardar el producto'));
+        }
+    };
+
+    const linea = desglose?.lineas.find(l => l.id === eligiendo);
+    const cerrar = () => { setConfirmando(false); setEligiendo(null); };
     const pasos = pasosDe(receta.instructions);
 
     return (
@@ -115,17 +146,25 @@ export const RecipeDetailPage = () => {
                     )}
                 </>
             }
-            hoja={confirmando && (
-                <Hoja titulo={`¿Borrar ${receta.name}?`} sub="No se puede deshacer." onCerrar={() => setConfirmando(false)}>
+            hoja={linea ? (
+                <Hoja titulo={linea.nombre} sub="El que elijas se usará también en la lista de la compra." onCerrar={cerrar}>
+                    <ElegirProducto
+                        url={`precios/ingredientes/${linea.id}/productos/`}
+                        actual={linea.producto && { ...linea.producto, coste: linea.coste }}
+                        onElegir={elegirProducto}
+                    />
+                </Hoja>
+            ) : confirmando && (
+                <Hoja titulo={`¿Borrar ${receta.name}?`} sub="No se puede deshacer." onCerrar={cerrar}>
                     <p>Los días que ya la tienen en el menú conservarán el nombre del plato, pero sin los ingredientes.</p>
                     <div className="mt-5 flex gap-2 *:flex-1">
                         <button type="button" onClick={borrar} className="boton text-error">Borrar receta</button>
-                        <button type="button" onClick={() => setConfirmando(false)} className="boton">Cancelar</button>
+                        <button type="button" onClick={cerrar} className="boton">Cancelar</button>
                     </div>
                 </Hoja>
             )}
-            claveHoja="borrar"
-            onCerrarHoja={() => setConfirmando(false)}
+            claveHoja={eligiendo ?? 'borrar'}
+            onCerrarHoja={cerrar}
         >
             {receta.image && (
                 <img src={receta.image} alt="" className="mb-5 aspect-video w-full rounded-lg object-cover lg:aspect-[21/9]" />
@@ -138,6 +177,7 @@ export const RecipeDetailPage = () => {
                         <Contador valor={personas} onCambiar={setPersonas} />
                     </div>
                     <Ingredientes receta={receta} personas={personas} />
+                    {desglose?.receta === id && <CosteReceta desglose={desglose} personas={personas} onCambiar={setEligiendo} />}
                 </section>
 
                 <section className="mt-7 lg:mt-0">

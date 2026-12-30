@@ -4,7 +4,7 @@ from collections import namedtuple
 from django.db import models
 
 from recipes.models import Ingredient
-from recipes.medidas import convertir, se_pesa
+from recipes.medidas import ENVASES, SIN_CANTIDAD, convertir, es_basico, se_pesa
 from recipes.units import normalize_unit
 
 
@@ -131,7 +131,7 @@ class Producto(models.Model):
         if magnitud in ('kg', 'l') and self.tamano:
             contenido[magnitud] = self.tamano
 
-        if self.unidades_pack:
+        if self.unidades_pack and not self._son_lonchas:
             contenido['ud'] = self.unidades_pack
         elif magnitud == 'ud':
             # Algunas piezas vienen con "0,35 unidades": es una pieza.
@@ -142,6 +142,12 @@ class Producto(models.Model):
             contenido['ud'] = 1
 
         return contenido
+
+    @property
+    def _son_lonchas(self):
+        """Un pack de dos sobres de bacon no son dos unidades de bacon."""
+        seccion, _, subseccion = self.tipo.ruta.partition(' > ') if self.tipo_id else ('', '', '')
+        return seccion.startswith('Charcutería') and not subseccion.startswith('Queso')
 
     @property
     def es_comida(self):
@@ -191,6 +197,49 @@ class Producto(models.Model):
             return round(pesa[1] * 1000 * paquetes, 1), pesa[0]
         return paquetes, 'unidades'
 
+    def _envases(self, cantidad, unidad, nombre):
+        """
+        Cuántos envases son esa cantidad (0,4 paquetes), o None si no hay forma de
+        saberlo: nadie sabe cuánto pesa "una unidad" de harina.
+        """
+        if not cantidad:
+            return None
+        unidad = normalize_unit(unidad)
+        if unidad in ENVASES:
+            # Una lata de un pack de tres es un tercio; un paquete es el pack entero.
+            return cantidad / (1 if unidad == 'paquete' else self.unidades_pack or 1)
+
+        # Primero en la misma medida que pide la receta; si no, pasando de piezas
+        # a peso: de una malla de un kilo salen seis cebollas.
+        contenido = self.contenido
+        opciones = [('ud', 'unidades', 1), ('kg', 'gramos', 1000), ('l', 'mililitros', 1000)]
+        if unidad != 'unidades':
+            opciones = opciones[1:] + opciones[:1]
+        for magnitud, en, factor in opciones:
+            if contenido.get(magnitud):
+                convertida = convertir(nombre or self.nombre, cantidad, unidad, en)
+                if convertida is not None:
+                    return convertida / (contenido[magnitud] * factor)
+        return None
+
+    def coste_de_usar(self, cantidad, unidad, nombre=''):
+        """
+        Lo que cuesta la parte que se gasta: de una botella de aceite, la cucharada.
+
+        Es lo contrario de compra_para(). Para saber si un plato sale caro no vale
+        cargarle la botella entera, que da para otros sesenta.
+        """
+        if self.precio is None:
+            return None
+        if not cantidad or normalize_unit(unidad) in SIN_CANTIDAD:
+            return 0.0
+        envases = self._envases(cantidad, unidad, nombre)
+        if envases is None:
+            # Sin forma de medirlo: nada si es un chorrito de vinagre y, si no, uno
+            # como mucho, igual que en la lista de la compra.
+            envases = 0 if es_basico(nombre or self.nombre) else min(cantidad, 1)
+        return float(self.precio) * envases
+
     def compra_para(self, cantidad, unidad, nombre=''):
         """
         Cuántos envases hay que comprar para esa cantidad y lo que cuestan.
@@ -204,25 +253,10 @@ class Producto(models.Model):
         if self.precio is None:
             return None
 
-        # Primero en la misma medida que pide la receta; si no, pasando de piezas
-        # a peso: de una malla de un kilo salen seis cebollas.
-        contenido = self.contenido
-        convertida = contiene = None
-        if cantidad:
-            opciones = [('ud', 'unidades', 1), ('kg', 'gramos', 1000), ('l', 'mililitros', 1000)]
-            if normalize_unit(unidad) != 'unidades':
-                opciones = opciones[1:] + opciones[:1]
-            for magnitud, en, factor in opciones:
-                if magnitud in contenido:
-                    convertida = convertir(nombre or self.nombre, cantidad, unidad, en)
-                    if convertida is not None:
-                        contiene = contenido[magnitud] * factor
-                        break
-        exacta = bool(contiene)
-
+        envases = self._envases(cantidad, unidad, nombre)
         # El margen evita que 0,3 / 0,1 = 3,0000000000000004 sean cuatro.
-        paquetes = max(1, math.ceil(convertida / contiene - 1e-6)) if exacta else 1
-        return Compra(paquetes, round(float(self.precio) * paquetes, 2), exacta)
+        paquetes = 1 if envases is None else max(1, math.ceil(envases - 1e-6))
+        return Compra(paquetes, round(float(self.precio) * paquetes, 2), envases is not None)
 
     def __str__(self):
         return f"{self.nombre} ({self.get_proveedor_display()})"

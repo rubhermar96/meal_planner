@@ -24,7 +24,7 @@ from precios.servicio import emparejar
 from recipes.models import Ingredient, Meal, RecipeIngredient
 from users.models import PlanningGroup
 from . import almacen, ticket
-from .models import DailyPlan, NombreDeTicket, PantryItem, ShoppingList, ShoppingListItem, Ticket
+from .models import DailyPlan, Gasto, NombreDeTicket, PantryItem, ShoppingList, ShoppingListItem, Ticket
 
 
 def resultados(respuesta):
@@ -664,12 +664,12 @@ class PrecioDeLaListaTests(BaseDatosDePrueba):
         emparejar(ajeno, self.caro)
         self.assertEqual(self._abrir()['items'][0]['producto']['id'], self.barato.id)
 
-    def test_el_total_no_cuenta_lo_que_ya_hay_en_casa(self):
+    def test_decir_que_ya_hay_en_casa_no_es_un_gasto(self):
+        item = self._abrir()['items'][0]
+        self.client.patch(f"/api/shopping-list-items/{item['id']}/", {'at_home': True}, format='json')
         lista = self._abrir()
-        self.assertEqual(lista['coste_estimado']['total'], 2.0)
-        self.client.patch(f"/api/shopping-list-items/{lista['items'][0]['id']}/",
-                          {'at_home': True}, format='json')
-        self.assertIsNone(self._abrir()['coste_estimado'])
+        self.assertTrue(lista['items'][0]['at_home'])
+        self.assertEqual(lista['otros_gastos'], 0)
 
     def test_abrir_la_lista_no_hace_mas_consultas_cuantas_mas_lineas_hay(self):
         def consultas():
@@ -1347,6 +1347,174 @@ class TicketTests(BaseDatosDePrueba):
         self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('PDF', respuesta.json()['error'])
         self.assertIn('Falta', self.client.post('/api/pantry/ticket/', {'group': self.mi_grupo.id}).json()['error'])
+
+
+class GastosTests(BaseDatosDePrueba):
+    """Lo gastado en la compra de cada semana."""
+    HOY = date(2026, 1, 5)        # Lunes
+    SEMANA = '2026-01-05'
+
+    def setUp(self):
+        super().setUp()
+        self.producto = Producto.objects.create(
+            proveedor=Proveedor.MERCADONA, id_externo='1', nombre='Garbanzos', envase='Paquete',
+            tamano=0.5, precio=Decimal('1.00'), unidad_referencia='kg')
+        self._plan('2026-01-07')
+
+    def _plan(self, dia, personas=12):          # 12 personas: 600 g, dos paquetes
+        return DailyPlan.objects.create(
+            group=self.mi_grupo, date=dia, meal=self.mi_receta, target_servings=personas)
+
+    def _lista(self, desde=SEMANA):
+        fin = date.fromisoformat(desde) + timedelta(days=6)
+        return self.client.post('/api/shopping-lists/generate/', {
+            'start_date': desde, 'end_date': fin.isoformat(), 'group': self.mi_grupo.id}, format='json').json()
+
+    def _tachar(self, item, valor=True):
+        return self.client.patch(
+            f"/api/shopping-list-items/{item['id']}/", {'is_purchased': valor}, format='json').json()
+
+    def _gastos(self, semana=SEMANA):
+        respuesta = self.client.get(f'/api/gastos/?group={self.mi_grupo.id}&week={semana}')
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK, respuesta.content)
+        return respuesta.json()
+
+    def _apuntar(self, cantidad, **datos):
+        return self.client.post('/api/gastos/', {
+            'group': self.mi_grupo.id, 'week': self.SEMANA, 'amount': cantidad, **datos}, format='json')
+
+    def _total(self, lista):
+        """Como lo suma el móvil: lo pagado, lo que queda por comprar y lo demás."""
+        return lista['otros_gastos'] + sum(
+            i['pagado'] if i['is_purchased'] else i['coste'] for i in lista['items'] if not i['at_home'])
+
+    def _ticket(self, total='30.00', fecha='2026-01-05', nombre='Garbanzos', huella='a'):
+        return self.client.post('/api/pantry/save_ticket/', {
+            'group': self.mi_grupo.id, 'fecha': fecha, 'total': total, 'huella': huella * 64,
+            'lineas': [{'texto': 'GARBANZO', 'name': nombre, 'category': 'DESPENSA', 'quantity': 1000,
+                        'unit': 'gramos', 'incluir': True}]}, format='json')
+
+    def test_tachar_lo_apunta_y_destachar_lo_quita(self):
+        item = self._lista()['items'][0]
+        self.assertIsNone(item['pagado'])
+        self.assertEqual(self._tachar(item)['pagado'], 2.0)
+        self.assertEqual(self._gastos()['tachado'], {'total': 2.0, 'productos': 1})
+        self.assertIsNone(self._tachar(item, False)['pagado'])
+        self.assertFalse(Gasto.objects.exists())
+
+    def test_lo_pagado_no_cambia_aunque_suba_el_precio(self):
+        self._tachar(self._lista()['items'][0])
+        self.producto.precio = Decimal('9.00')
+        self.producto.save()
+        self.assertEqual(self._lista()['items'][0]['pagado'], 2.0)
+
+    def test_si_hay_que_volver_a_por_mas_lo_ya_pagado_se_conserva(self):
+        self._tachar(self._lista()['items'][0])        # Un kilo
+        self._plan('2026-01-08', personas=20)          # Otro kilo: faltan 600 g
+        lista = self._lista()
+        self.assertFalse(lista['items'][0]['is_purchased'])
+        self.assertEqual(lista['otros_gastos'], 2.0)
+        self.assertEqual(self._total(lista), 4.0)
+        # Faltaba justo lo mismo que antes: se quedaba tachado y no se volvía a pedir.
+        self.assertEqual(lista['items'][0]['quantity'], 600)
+        # Y tachar y destachar lo nuevo no toca lo de antes.
+        self._tachar(lista['items'][0])
+        self._tachar(lista['items'][0], False)
+        self.assertEqual(self._lista()['otros_gastos'], 2.0)
+
+    def test_comprar_antes_lo_de_la_semana_que_viene_cuenta_para_ella(self):
+        self._plan('2026-01-14', personas=40)
+        self._tachar(self._lista()['items'][0])
+        siguiente = self._lista('2026-01-12')['items'][0]
+        pagado = self._tachar(siguiente)['pagado']
+        self.assertEqual(self._gastos()['tachado']['total'], 2.0)
+        self.assertEqual(self._gastos('2026-01-12')['tachado']['total'], pagado)
+        self.assertEqual(self._total(self._lista('2026-01-12')), pagado)
+
+    def test_poner_lo_que_se_ha_pagado_sustituye_a_lo_calculado(self):
+        self._tachar(self._lista()['items'][0])
+        self.assertEqual(self._apuntar('2.35', sustituye=True).status_code, status.HTTP_201_CREATED)
+        gastos = self._gastos()
+        self.assertEqual(gastos['tachado'], {'total': 0, 'productos': 0})
+        self.assertEqual([(g['concepto'], g['amount'], g['sustituye']) for g in gastos['apuntados']], [('Compra', 2.35, True)])
+        self.assertEqual(self._total(self._lista()), 2.35)
+
+        # Al quitarlo vuelve lo calculado.
+        self.client.delete(f"/api/gastos/{gastos['apuntados'][0]['id']}/")
+        self.assertEqual(self._total(self._lista()), 2.0)
+
+    def test_otra_compra_se_suma(self):
+        self._tachar(self._lista()['items'][0])
+        self._apuntar('12.50', concepto=' Frutería ')
+        gastos = self._gastos()
+        self.assertEqual((gastos['tachado']['total'], gastos['apuntados'][0]['concepto']), (2.0, 'Frutería'))
+        self.assertEqual(self._total(self._lista()), 14.5)
+
+    def test_el_ticket_manda_sobre_lo_tachado_ese_dia(self):
+        self._tachar(self._lista()['items'][0])
+        # Con otro nombre: aunque no se reconozca, es la misma compra.
+        self.assertEqual(self._ticket(nombre='Legumbre rara').status_code, status.HTTP_201_CREATED)
+        gastos = self._gastos()
+        self.assertEqual(gastos['tachado']['total'], 0)
+        self.assertEqual([(g['concepto'], g['amount'], g['se_puede_quitar']) for g in gastos['apuntados']],
+                         [('Ticket de Mercadona', 30.0, False)])
+        self.assertEqual(self._total(self._lista()), 30.0)
+
+        self._ticket(nombre='Legumbre rara')           # El mismo otra vez no suma
+        self.assertEqual(self._total(self._lista()), 30.0)
+
+    def test_el_ticket_tambien_manda_sobre_lo_que_se_puso_a_mano_como_pagado(self):
+        self._tachar(self._lista()['items'][0])
+        self._apuntar('29.00', sustituye=True)
+        self._apuntar('5.00', concepto='Panadería')
+        self._ticket()
+        self.assertEqual(sum(g['amount'] for g in self._gastos()['apuntados']), 35.0)
+
+    def test_el_ticket_no_borra_lo_comprado_otro_dia(self):
+        self._tachar(self._lista()['items'][0])
+        self.es_dia(date(2026, 1, 9))
+        self._ticket(fecha='2026-01-09', nombre='Leche')
+        self.assertEqual((self._gastos()['tachado']['total'], self._gastos()['apuntados'][0]['amount']), (2.0, 30.0))
+
+    def test_el_ticket_del_sabado_es_de_la_semana_que_se_ha_tachado(self):
+        self._plan('2026-01-14', personas=40)
+        self.es_dia(date(2026, 1, 10))
+        self._tachar(self._lista('2026-01-12')['items'][0])
+        antes = PantryItem.objects.get(name='Garbanzos').quantity
+        self._ticket(fecha='2026-01-10')
+        self.assertEqual(self._gastos()['apuntados'], [])
+        self.assertEqual(self._total(self._lista('2026-01-12')), 30.0)
+        # Y no entra dos veces en casa.
+        self.assertEqual(PantryItem.objects.get(name='Garbanzos').quantity, antes)
+
+    def test_se_ven_las_semanas_anteriores(self):
+        for semana, cantidad in [('2025-12-22', '40'), ('2025-12-29', '50'), ('2025-12-31', '1')]:
+            self._apuntar(cantidad, week=semana)
+        self.assertEqual(self._gastos()['anteriores'], [
+            {'week': '2025-12-29', 'total': 51.0}, {'week': '2025-12-22', 'total': 40.0}])
+
+    def test_no_se_ven_ni_se_tocan_los_de_otra_casa(self):
+        ajeno = Gasto.objects.create(group=self.grupo_ajeno, origen=Gasto.MANUAL, concepto='X', amount=5,
+                                     date=self.HOY, week=self.HOY)
+        self.assertEqual(self.client.delete(f'/api/gastos/{ajeno.id}/').status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(f'/api/gastos/?group={self.grupo_ajeno.id}&week={self.SEMANA}').status_code, 400)
+        self.assertEqual(self._apuntar('5', group=self.grupo_ajeno.id).status_code, 400)
+
+    def test_los_datos_absurdos_se_rechazan(self):
+        for datos in ({'amount': '-1'}, {'amount': '0'}, {'amount': 'x'}, {'amount': '1e9'}, {'amount': 'NaN'},
+                      {'week': '9999-12-31'}, {'week': 'ayer'}):
+            with self.subTest(datos=datos):
+                self.assertEqual(self._apuntar(datos.get('amount', '5'), **datos).status_code, 400)
+        self.assertEqual(self.client.delete('/api/gastos/x/').status_code, 400)
+        self.assertEqual(self.client.get(f'/api/gastos/?group={self.mi_grupo.id}').status_code, 400)
+
+    def test_el_enlace_compartido_no_ensenya_lo_que_se_gasta(self):
+        lista = self._lista()
+        self._tachar(lista['items'][0])
+        ficha = self.client.post(f"/api/shopping-lists/{lista['id']}/share/").json()['share_token']
+        publica = self.client.get(f'/api/shared-list/{ficha}/').json()
+        self.assertNotIn('otros_gastos', publica)
+        self.assertNotIn('pagado', publica['items'][0])
 
 
 class DatosAbsurdosTests(BaseDatosDePrueba):

@@ -9,6 +9,8 @@ from datetime import date
 
 from rest_framework.exceptions import ValidationError
 
+from users.models import PlanningGroup
+
 # Un entero más grande no cabe en la base de datos.
 _MAXIMO = 2 ** 63 - 1
 
@@ -42,3 +44,11 @@ def fecha(datos, campo, obligatorio=True):
         return dia
     except (TypeError, ValueError):
         raise ValidationError({"error": f"Indica {campo} con formato AAAA-MM-DD."})
+
+
+def grupo_de(request, datos):
+    """El grupo indicado, si quien pregunta es miembro; si no, un 400."""
+    grupo = PlanningGroup.objects.filter(pk=entero(datos, 'group'), members=request.user).first()
+    if grupo is None:
+        raise ValidationError({"group": ["Selecciona un grupo al que pertenezcas."]})
+    return grupo

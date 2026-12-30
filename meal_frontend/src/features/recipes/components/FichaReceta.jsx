@@ -3,18 +3,19 @@ import { Link } from 'react-router-dom';
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Hoja } from '../../../components/Hoja';
 import { useEsEscritorio } from '../../../hooks/useEsEscritorio';
+import { costePorPersona } from '../coste';
 import { Ingredientes } from './Ingredientes';
 import { PlanificarReceta } from './PlanificarReceta';
 
 /** Vistazo rápido a una receta desde el listado, y ponerla en la semana. */
-export const FichaReceta = ({ receta, personas, franjaHabitual, faltan, onCerrar, onAnyadida }) => {
+export const FichaReceta = ({ receta, personas, franjaHabitual, faltan, coste, onCerrar, onAnyadida }) => {
     const esEscritorio = useEsEscritorio();
     const [franja, setFranja] = useState(franjaHabitual ?? 'LUNCH');
 
     return (
         <Hoja
             titulo={receta.name}
-            sub={[receta.prep_minutes && `${receta.prep_minutes} min`, `ingredientes para ${personas}`].filter(Boolean).join(' · ')}
+            sub={[receta.prep_minutes && `${receta.prep_minutes} min`, costePorPersona(coste), `ingredientes para ${personas}`].filter(Boolean).join(' · ')}
             onCerrar={onCerrar}
         >
             <Ingredientes receta={receta} personas={personas} faltan={faltan} />

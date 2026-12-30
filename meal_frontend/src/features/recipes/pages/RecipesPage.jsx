@@ -10,13 +10,16 @@ import { mensajeDeError } from '../../../utils/errores';
 import { haceCuanto } from '../../../utils/fechas';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { FichaReceta } from '../components/FichaReceta';
+import { costePorPersona, masBaratas } from '../coste';
 import { encaja } from '../orden';
+import { useCostes } from '../useCostes';
 import { useRecetario } from '../useRecetario';
 
 export const RecipesPage = () => {
     const { user, activeGroup } = useAuth();
     const toast = useToast();
     const { recetas, setRecetas, historial, sugerencias, cargar } = useRecetario(activeGroup?.id);
+    const { costes, cargarCostes } = useCostes(activeGroup?.id);
 
     const [busqueda, setBusqueda] = useState('');
     const [filtro, setFiltro] = useState('todas');
@@ -24,9 +27,9 @@ export const RecipesPage = () => {
 
     useEffect(() => {
         // Pide datos y los guarda al llegar: no hay ningún setState inmediato.
-         
         cargar();
-    }, [cargar]);
+        cargarCostes();
+    }, [cargar, cargarCostes]);
 
     const marcar = (id, valor) => setRecetas(previas => previas.map(r => (r.id === id ? { ...r, is_favorite: valor } : r)));
 
@@ -47,9 +50,11 @@ export const RecipesPage = () => {
         ['favoritas', 'Favoritas', r => r.is_favorite],
         // Solo tiene sentido si hay recetas de alguien más.
         ...(todas.some(r => !esMia(r)) ? [['mias', 'Mías', esMia]] : []),
+        ...(Object.keys(costes).length ? [['baratas', 'Más baratas', () => true]] : []),
     ];
     const cumple = (filtros.find(([clave]) => clave === filtro) ?? filtros[0])[2];
-    const visibles = todas.filter(r => cumple(r) && encaja(r, busqueda));
+    const encontradas = todas.filter(r => cumple(r) && encaja(r, busqueda));
+    const visibles = filtro === 'baratas' ? masBaratas(encontradas, costes) : encontradas;
 
     const receta = todas.find(r => r.id === abierta);
     const usos = historial[abierta]?.slots;
@@ -60,6 +65,7 @@ export const RecipesPage = () => {
         r.prep_minutes && `${r.prep_minutes} min`,
         !esMia(r) && `de ${r.owner_name}`,
         haceCuanto(historial[r.id]?.last),
+        costePorPersona(costes[r.id]),
     ].filter(Boolean).join(' · ');
 
     return (
@@ -76,7 +82,7 @@ export const RecipesPage = () => {
                 </>
             }
             hoja={receta && (
-                <FichaReceta receta={receta} personas={activeGroup?.default_servings ?? receta.base_servings} franjaHabitual={franjaHabitual} faltan={sugerencias[abierta]?.missing} onCerrar={cerrar} />
+                <FichaReceta receta={receta} personas={activeGroup?.default_servings ?? receta.base_servings} franjaHabitual={franjaHabitual} faltan={sugerencias[abierta]?.missing} coste={costes[abierta]} onCerrar={cerrar} />
             )}
             claveHoja={abierta}
             onCerrarHoja={cerrar}

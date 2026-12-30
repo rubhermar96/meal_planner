@@ -10,6 +10,7 @@ import { useToast } from '../../../hooks/useToast';
 import { mensajeDeError } from '../../../utils/errores';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { DetalleLinea } from '../components/DetalleLinea';
+import { GastoSemana } from '../components/GastoSemana';
 import { ListaCompra } from '../components/ListaCompra';
 import { useListaCompra } from '../hooks/useListaCompra';
 
@@ -22,6 +23,7 @@ export const ShoppingListPage = () => {
     const toast = useToast();
     const compra = useListaCompra({ grupoId: activeGroup?.id, inicio, fin });
 
+    // El id de una línea, o 'gasto'
     const [abierto, setAbierto] = useState(null);
     const item = compra.items.find(i => i.id === abierto);
     const cerrar = () => setAbierto(null);
@@ -60,7 +62,8 @@ export const ShoppingListPage = () => {
             sub={[rango, estado].filter(Boolean).join(' · ')}
             ancho="lg:max-w-[640px]"
             acciones={<NavegarSemana />}
-            hoja={item && <DetalleLinea key={item.id} item={item} compra={compra} onCerrar={cerrar} />}
+            hoja={abierto === 'gasto' ? <GastoSemana key={inicio} semana={inicio} compra={compra} onCerrar={cerrar} />
+                : item && <DetalleLinea key={item.id} item={item} compra={compra} onCerrar={cerrar} />}
             claveHoja={abierto}
             onCerrarHoja={cerrar}
         >
@@ -68,7 +71,7 @@ export const ShoppingListPage = () => {
                 <Aviso>Para tener una lista hace falta una casa. Créala en el apartado Casa.</Aviso>
             ) : (
                 <>
-                    <ListaCompra compra={compra} onAbrir={(i) => setAbierto(i.id)} />
+                    <ListaCompra compra={compra} onAbrir={(i) => setAbierto(i.id)} onGasto={() => setAbierto('gasto')} />
                     {compra.enLista.length > 0 && (
                         <div className="mt-6 flex gap-2 *:flex-1">
                             <button type="button" onClick={compartir} className="boton">

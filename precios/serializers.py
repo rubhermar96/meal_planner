@@ -4,6 +4,20 @@ from rest_framework import serializers
 from .models import EquivalenciaIngrediente, Producto, TipoProducto
 
 
+def resumen_de_producto(producto):
+    """Lo justo para enseñarlo en una fila."""
+    return {
+        'id': producto.id,
+        'nombre': producto.nombre,
+        'presentacion': producto.presentacion,
+        'miniatura': producto.miniatura,
+        'precio': producto.precio,
+        'precio_referencia': producto.precio_referencia,
+        'unidad_referencia': producto.unidad_referencia,
+        'actualizado_en': producto.actualizado_en,
+    }
+
+
 class TipoProductoSerializer(serializers.ModelSerializer):
     numero_productos = serializers.IntegerField(source='productos.count', read_only=True)
 

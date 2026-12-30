@@ -155,7 +155,7 @@ def _ingredientes_del_grupo(grupo):
     return Ingredient.objects.filter(Q(user__in=grupo.members.all()) | Q(user__isnull=True))
 
 
-def recordar_producto(grupo, nombre, producto):
+def recordar_producto(grupo, nombre, producto, usuario):
     """
     Deja ese producto como el habitual del grupo para ese ingrediente.
 
@@ -165,9 +165,12 @@ def recordar_producto(grupo, nombre, producto):
     buscada = clave(nombre)
     iguales = [i for i in _ingredientes_del_grupo(grupo).filter(user__isnull=False)
                if clave(i.name) == buscada]
+    if not iguales:
+        # Es un ingrediente de todos, o de alguien de otra casa: se apunta en uno
+        # propio para no cambiárselo a los demás.
+        iguales = [Ingredient.objects.create(name=nombre, user=usuario)]
     for ingrediente in iguales:
         emparejar(ingrediente, producto)
-    return len(iguales)
 
 
 def productos_habituales(grupo, proveedor=Proveedor.MERCADONA):

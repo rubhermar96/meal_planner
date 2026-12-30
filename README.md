@@ -5,7 +5,7 @@ descontando lo que ya hay en casa, y con lo que hay en casa te sugiere platos.
 
 - **Semana:** el menú de la casa, compartido entre quienes viven en ella.
 - **Recetas:** los ingredientes se escriben o se pegan, uno por línea.
-- **Compra:** siempre al día, por pasillos y con precios de Mercadona.
+- **Compra:** siempre al día, por pasillos, con precios de Mercadona y un presupuesto semanal.
 - **Almacén:** entra lo que se compra y sale lo que se cocina.
 
 Django REST en la raíz y React (Vite) en `meal_frontend/`.
@@ -58,6 +58,16 @@ Abre http://localhost:4173, entra en Compra y para los dos servidores.
 datos. No es una API pública y su `robots.txt` pide a los programas automáticos
 que no entren en ella: es para uso personal y para lanzarla de vez en cuando.
 
+Hay dos formas de contar, y no dan lo mismo a propósito:
+
+- **Lo que cuesta un plato** es la parte que se gasta: de una botella de aceite, la
+  cucharada. Sirve para comparar recetas.
+- **Lo que cuesta la compra** son envases enteros, que es lo que se paga. Es lo que
+  se compara con el presupuesto semanal.
+
+Lo ya gastado se apunta al tachar, a precio de catálogo. Lo que diga un ticket, o
+lo que alguien ponga que ha pagado, ocupa su lugar.
+
 ## Dónde está cada cosa
 
 | | |
@@ -67,6 +77,8 @@ que no entren en ella: es para uso personal y para lanzarla de vez en cuando.
 | `planner/semana.py` | Mover, repetir y completar la semana |
 | `planner/ticket.py` | Leer el ticket digital de Mercadona |
 | `precios/catalogo.py` | Qué producto corresponde a cada ingrediente |
+| `precios/coste.py` | Lo que cuesta cocinar una receta |
+| `planner/gastos.py` | Lo gastado cada semana en la compra |
 | `recipes/medidas.py` | Pasar de piezas y cucharadas a gramos |
 | `meal_frontend/src/features/shopping_list/cola.js` | Lo que se tacha sin cobertura, hasta que se puede guardar |
 | `meal_frontend/src/sw.js` | Abrir la aplicación sin conexión |

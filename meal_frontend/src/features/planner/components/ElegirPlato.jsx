@@ -5,13 +5,14 @@ import { FRANJAS } from '../../../utils/franjas';
 import { haceCuanto } from '../../../utils/fechas';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { loQueFalta } from '../../pantry/textos';
+import { costePorPersona } from '../../recipes/coste';
 import { encaja, liso, ordenarParaFranja } from '../../recipes/orden';
 
 /**
  * Qué se come: una receta, algo escrito sin más o fuera de casa.
  * `onElegir` recibe lo que hay que guardar en el plan.
  */
-export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias, estaSemana, onElegir }) => {
+export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias, costes, estaSemana, onElegir }) => {
     const { user } = useAuth();
     const [texto, setTexto] = useState('');
     const [guardando, setGuardando] = useState(false);
@@ -33,6 +34,7 @@ export const ElegirPlato = ({ franja, onFranja, recetas, historial, sugerencias,
         receta.prep_minutes && `${receta.prep_minutes} min`,
         receta.owner_name !== user.username && `de ${receta.owner_name}`,
         estaSemana.has(receta.id) ? 'ya está esta semana' : haceCuanto(historial[receta.id]?.last),
+        costePorPersona(costes[receta.id]),
         loQueFalta(sugerencias[receta.id]),
     ].filter(Boolean).join(' · ');
 

@@ -207,6 +207,14 @@ class SalirDelGrupoTests(APITestCase):
 
         self.client.force_authenticate(user=self.yo)
 
+    def test_el_presupuesto_se_pone_se_quita_y_no_admite_disparates(self):
+        ruta = f'/api/groups/{self.grupo.id}/'
+        self.assertEqual(self.client.patch(ruta, {'weekly_budget': 80.5}, format='json').json()['weekly_budget'], '80.50')
+        for valor in (0, -5, 'x', 1e9):
+            with self.subTest(valor=valor):
+                self.assertEqual(self.client.patch(ruta, {'weekly_budget': valor}, format='json').status_code, 400)
+        self.assertIsNone(self.client.patch(ruta, {'weekly_budget': None}, format='json').json()['weekly_budget'])
+
     def test_salir_del_grupo(self):
         respuesta = self.client.post(f'/api/groups/{self.grupo.id}/leave/')
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)

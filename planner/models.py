@@ -201,6 +201,36 @@ class Ticket(models.Model):
         return f"Ticket del {self.date} ({self.total} €)"
 
 
+class Gasto(models.Model):
+    """
+    Dinero ya gastado en la compra. Las reglas están en gastos.py.
+    """
+    LISTA, MANUAL, TICKET = 'LIST', 'MANUAL', 'TICKET'
+    ORIGENES = [(LISTA, 'Tachado en la lista'), (MANUAL, 'Apuntado a mano'), (TICKET, 'Ticket')]
+
+    group = models.ForeignKey(PlanningGroup, on_delete=models.CASCADE, related_name='gastos')
+    origen = models.CharField(max_length=10, choices=ORIGENES)
+    concepto = models.CharField(max_length=100)
+    amount = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
+    date = models.DateField(verbose_name="Día en que se pagó")
+    week = models.DateField(verbose_name="Lunes de la semana para la que cuenta")
+    # La línea que se tachó, para poder deshacerlo. Sin ella, el gasto se queda.
+    item = models.ForeignKey(
+        ShoppingListItem, on_delete=models.SET_NULL, null=True, blank=True, related_name='gastos',
+    )
+    # Otro que dice lo mismo con más exactitud. Mientras exista, este no cuenta.
+    cubierto_por = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='cubre',
+    )
+
+    class Meta:
+        ordering = ['date', 'id']
+        indexes = [models.Index(fields=['group', 'week'])]
+
+    def __str__(self):
+        return f"{self.concepto}: {self.amount} €"
+
+
 class NombreDeTicket(models.Model):
     """
     Qué es para este grupo cada abreviatura del ticket ("Q RALLADO FUNDIR").

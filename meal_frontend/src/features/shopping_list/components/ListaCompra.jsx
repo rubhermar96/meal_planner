@@ -7,8 +7,8 @@ import { diaYMes } from '../../../utils/fechas';
 import { detalleDeLinea, euros } from '../resumen';
 
 /** Lista de la compra: se usa en su pantalla y al lado de la semana. */
-export const ListaCompra = ({ compra, onAbrir }) => {
-    const { estado, pendientes, comprados, enCasa, enLista, total, sinPrecio, preciosDel } = compra;
+export const ListaCompra = ({ compra, onAbrir, onGasto }) => {
+    const { estado, pendientes, comprados, enCasa, enLista, total, gastado, porComprar, pasada, saldo, sinPrecio, preciosDel } = compra;
 
     if (estado === 'cargando') return <Aviso>Cargando…</Aviso>;
     if (estado === 'sin') {
@@ -119,14 +119,25 @@ export const ListaCompra = ({ compra, onAbrir }) => {
             {total > 0 && (
                 <div className="mt-5 border-t border-campo pt-3.5">
                     <p className="flex justify-between font-semibold">
-                        <span>Total aproximado</span>
+                        <span>{pasada ? 'Gastado' : 'Total aproximado'}</span>
                         <span className="tabular-nums">{euros(total)}</span>
                     </p>
                     <p className="nota mt-0.5">
+                        {gastado > 0 && porComprar > 0 && `${euros(gastado)} ya gastados y ${euros(porComprar)} por comprar. `}
                         Envases enteros, con precios de Mercadona{preciosDel && ` del ${diaYMes(preciosDel)}`}.
                         {sinPrecio > 0 && ` De ${sinPrecio === 1 ? '1 producto' : `${sinPrecio} productos`} no se sabe el precio.`}
                     </p>
                 </div>
+            )}
+
+            {(total > 0 || saldo) && (
+                <button type="button" onClick={onGasto} className="mt-3 flex min-h-14 w-full items-center gap-3 border-t py-2 text-left font-medium">
+                    <span className="min-w-0 flex-1">
+                        Gasto y presupuesto
+                        {saldo && <span className={`nota block font-normal ${saldo.pasado ? 'text-acento' : ''}`}>{saldo.texto}</span>}
+                    </span>
+                    <ChevronRightIcon className="size-5 shrink-0 text-apagado" />
+                </button>
             )}
         </>
     );

@@ -43,13 +43,19 @@ _PRESCINDIBLES = {'fresco', 'fresca', 'natural', 'entero', 'entera', 'hacendado'
 # Versiones que casi nunca son lo que se busca, salvo que se pidan.
 _ESPECIALES = {'spray', 'codorniz', 'sobre', 'infantil', 'light', 'macho'}
 
+# Donde "cocido" es otra cosa. Unos garbanzos cocidos son garbanzos, pero nadie
+# hace una tortilla con huevos cocidos.
+_MEJOR_CRUDO = ('Huevos', 'Arroz, legumbres y pasta > Arroz')
+
 # A partir de aquí el parecido es demasiado flojo como para proponerlo sin que
 # nadie lo elija ("ternera" solo encontraría unos callos preparados).
 UMBRAL_SUGERENCIA = 8
 
-_Entrada = namedtuple('_Entrada', 'id nombre marca tipo subseccion ruta inicios')
+_Entrada = namedtuple('_Entrada', 'id nombre marca tipo subseccion ruta inicios envase')
 
-_indice = {'version': None, 'entradas': []}
+# `sugeridos` recuerda lo ya resuelto: el recetario pregunta siempre por lo mismo.
+_indice = {'version': None, 'entradas': [], 'sugeridos': {}}
+_MAXIMO_SUGERIDOS = 5000
 _cerrojo = Lock()
 
 
@@ -73,8 +79,8 @@ def _entradas(proveedor=Proveedor.MERCADONA):
     with _cerrojo:
         if _indice['version'] != version:
             entradas = []
-            for id_, nombre, marca, tipo, ruta in datos.values_list(
-                'id', 'nombre', 'marca', 'tipo__nombre', 'tipo__ruta'
+            for id_, nombre, marca, tipo, ruta, envase in datos.values_list(
+                'id', 'nombre', 'marca', 'tipo__nombre', 'tipo__ruta', 'envase'
             ):
                 ruta = ruta or ''
                 entradas.append(_Entrada(
@@ -85,8 +91,9 @@ def _entradas(proveedor=Proveedor.MERCADONA):
                     subseccion=set(palabras(ruta.partition('>')[2])),
                     ruta=ruta,
                     inicios=_inicios(palabras(nombre)),
+                    envase=palabras(envase),
                 ))
-            _indice.update(version=version, entradas=entradas)
+            _indice.update(version=version, entradas=entradas, sugeridos={})
         return _indice['entradas']
 
 
@@ -112,7 +119,11 @@ def _distancia(pedidas, entrada, categoria):
         puntos += 0 if categoria == CATEGORIA_POR_DEFECTO else 8
 
     sobran = [p for p in nombre if p not in pedidas and p not in _PRESCINDIBLES]
-    puntos += 3 * len(_ESPECIALES.intersection(sobran))
+    # El spray no lo dice el nombre, sino el envase.
+    raros = _ESPECIALES.intersection(sobran + [p for p in entrada.envase if p not in pedidas])
+    puntos += 3 * len(raros)
+    if 'cocido' in sobran and entrada.ruta.startswith(_MEJOR_CRUDO):
+        puntos += 3
     return puntos + 0.7 * min(len(sobran), 6)
 
 
@@ -121,7 +132,7 @@ def _exigibles(nombre):
     return [p for p in todas if p not in _PRESCINDIBLES] or todas
 
 
-def candidatos(nombre, categoria=None, cantidad=None, unidad='', limite=12):
+def candidatos(nombre, categoria=None, cantidad=None, unidad='', limite=12, entradas=None):
     """
     [(Producto, distancia)] que sirven para ese ingrediente, el mejor primero.
 
@@ -133,13 +144,15 @@ def candidatos(nombre, categoria=None, cantidad=None, unidad='', limite=12):
     pedidas = _exigibles(nombre)
     if not pedidas:
         return []
+    if entradas is None:
+        entradas = _entradas()
 
     # Si no hay "arroz bomba" se ofrece arroz, pero como algo más lejano: vale
     # para elegirlo de una lista, no para proponerlo por las buenas.
     puntuados = []
     for sobrantes in range(len(pedidas)):
         buscadas = pedidas[:len(pedidas) - sobrantes]
-        for entrada in _entradas():
+        for entrada in entradas:
             distancia = _distancia(buscadas, entrada, categoria)
             if distancia is not None:
                 puntuados.append((distancia + sobrantes * UMBRAL_SUGERENCIA, entrada.id))
@@ -170,10 +183,35 @@ def tipo_de(nombre, categoria=None):
 
 def sugerir(nombre, categoria=None, cantidad=None, unidad=''):
     """El producto más razonable, o None si ninguno se parece lo bastante."""
-    for producto, distancia in candidatos(nombre, categoria, cantidad, unidad, limite=1):
-        if distancia < UMBRAL_SUGERENCIA:
-            return producto
-    return None
+    return sugerir_varios([(nombre, categoria, cantidad, unidad)])[0]
+
+
+def sugerir_varios(pedidos):
+    """
+    Lo mismo para muchos de una vez: [(nombre, categoria, cantidad, unidad)].
+
+    Solo se mira una vez si el catálogo ha cambiado, y lo que ya se resolvió no se
+    vuelve a buscar. Un recetario de cien recetas pide unos quinientos.
+    """
+    entradas = _entradas()
+    with _cerrojo:
+        # Si entretanto ha cambiado el catálogo, lo de esta petición no se recuerda.
+        recordados = _indice['sugeridos'] if _indice['entradas'] is entradas else {}
+        if len(recordados) > _MAXIMO_SUGERIDOS:
+            recordados.clear()
+
+    resultado = []
+    for nombre, categoria, cantidad, unidad in pedidos:
+        pedido = (tuple(palabras(nombre)), categoria, round(cantidad or 0, 1), unidad)
+        # Con un valor por defecto: None también es una respuesta, y otra petición
+        # puede vaciarlo a mitad.
+        producto = recordados.get(pedido, pedido)
+        if producto is pedido:
+            mejor = candidatos(nombre, categoria, cantidad, unidad, limite=1, entradas=entradas)
+            producto = next((p for p, d in mejor if d < UMBRAL_SUGERENCIA), None)
+            recordados[pedido] = producto
+        resultado.append(producto)
+    return resultado
 
 
 def buscar(texto, limite=20):
@@ -280,6 +318,7 @@ def sirve_para(ingrediente, categoria, producto, nombre):
         id=producto.id, nombre=palabras(producto.nombre), marca=[],
         tipo=set(palabras(producto.tipo.nombre)) if producto.tipo_id else set(),
         subseccion=set(palabras(ruta.partition('>')[2])), ruta=ruta, inicios=set(),
+        envase=palabras(producto.envase),
     )
     distancia = _distancia(pedidas, entrada, categoria)
     return distancia is not None and distancia < 4
